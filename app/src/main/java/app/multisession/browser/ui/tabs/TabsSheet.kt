@@ -400,7 +400,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         val rr = own.right + dragTX
         val rb = own.bottom + dragTY
         // (view, row, overlap area) for every card the drawn rect meaningfully covers
-        val candidates = mutableListOf<Triple<View, Row, Int>>()
+        val candidates = mutableListOf<Triple<View, Row, Float>>()
         for (i in 0 until recycler.childCount) {
             val c = recycler.getChildAt(i) ?: continue
             if (c === own) continue
@@ -409,11 +409,11 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val pos = vh.bindingAdapterPosition
             val row = if (pos == RecyclerView.NO_POSITION) null else adapter.rows.getOrNull(pos)
             if (row == null) continue
-            val l = maxOf(c.left, rl); val t = maxOf(c.top, rt)
-            val r = minOf(c.right, rr); val b = minOf(c.bottom, rb)
+            val l = maxOf(c.left.toFloat(), rl); val t = maxOf(c.top.toFloat(), rt)
+            val r = minOf(c.right.toFloat(), rr); val b = minOf(c.bottom.toFloat(), rb)
             if (r <= l || b <= t) continue
             val area = (r - l) * (b - t)
-            if (area * 5 < c.width * c.height) continue   // <20% = grazing a gap edge, not aiming at it
+            if (area * 5f < c.width * c.height) continue   // <20% = grazing a gap edge, not aiming at it
             candidates += Triple(c, row, area)
         }
         if (candidates.isEmpty()) { clearDropTarget(); return }

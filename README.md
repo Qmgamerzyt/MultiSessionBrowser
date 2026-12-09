@@ -136,7 +136,17 @@ Issues and pull requests are welcome.
 Releases follow a **beta train**: while only fixes land, versions increment `2.2.0-beta-1`,
 `2.2.0-beta-2`, …; the next feature wave starts a new minor. After `2.2.0-stable` the app stays
 on the train again: each feature wave ships as `-beta-N` for on-device testing until the next
-stable cut (current wave: `2.3.0-beta-1`).
+stable cut (current wave: `2.3.0-beta-2`).
+
+### 2.3.0-beta-2
+- **Fixed — drop targets follow the dragged card, not your thumb:** group-or-reorder (and joining an
+  existing group by dropping a tab onto its card) decided the target from the raw touch point —
+  which sits hidden under your thumb at the grab offset, frequently still over the dragged card's
+  old slot, a grid gap or the section header even when the card plainly covered another tab. The
+  drop then cleared the highlight and silently did nothing or only reordered, so grouping "worked
+  only in some patterns" and group-card joins never fired. The target is now the visible card the
+  dragged card covers the most (Chrome-style), the ring is a thicker 4 dp so it cannot be mistaken
+  for the 2 dp current-tab stroke, and plain reorders land at the card's drawn centre.
 
 ### 2.3.0-beta-1
 - **New — real page previews on tab cards:** each card shows a JPEG of the actual page (captured
