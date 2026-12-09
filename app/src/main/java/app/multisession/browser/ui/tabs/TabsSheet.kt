@@ -73,14 +73,17 @@ object GroupEditDialog {
 }
 
 /**
- * Chrome-style tab grid (v2.1.0). Sections: "Pinned" cards, one header + cards per group (collapsible), then
- * "Other tabs". Cards show thumbnail / title / domain / close / active stroke. Long-press drags - the grid stays
- * STATIC while the finger moves (v2.1.10), and the release decides everything, Chrome-style: over another tab's
- * card = the two group immediately (unless both pinned, either pinned, or already in the same group - then it is
- * a plain reorder); over a group header = join that group; anywhere else = insert at the nearest card's nearer
- * edge. GROUP headers drag too: the header moves with its visible members as one block, so groups reorder.
+ * Chrome-style tab grid (v2.1.0, reworked v2.3.0-beta-1). Sections: "Pinned" cards, ONE mosaic card per
+ * group (2x2 member previews + "+N" + colour dot + name + menu), then "Other tabs". Tapping a group card
+ * opens the group detail view (member cards only; back arrow / BACK returns to the grid at its old scroll
+ * position). Cards show preview / favicon slot / title / close / active stroke. Long-press drags - the grid
+ * stays STATIC while the finger moves (v2.1.10), and the release decides everything, Chrome-style: over another
+ * tab's card = the two group immediately (unless both pinned, either pinned, or already in the same group -
+ * then it is a plain reorder); over a group card = join that group; anywhere else = insert at the nearest
+ * card's nearer edge. Group cards drag as one row to reorder groups (applyGroupOrder).
  * Pinned cards only move inside the pinned section and normal cards never enter it (reordering can never unpin).
- * The result is committed with TabManager.applyOrder (cards) / applyGroupOrder (headers).
+ * The result is committed with TabManager.applyOrder (cards) / applyGroupOrder (group cards) /
+ * reorderGroupMembers (inside the group detail view).
  * "Select" enters multi-select mode with a compact bulk action bar. Opening the grid never touches GeckoSessions.
  */
 class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
@@ -116,6 +119,8 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     sealed class Row(val key: String) {
         class Header(val section: Section, val group: TabGroup?) : Row("h:" + (group?.id ?: section.name))
         class Card(val tab: Tab) : Row("t:" + tab.id)
+        /** v2.3.0-beta-1: one grid cell for a whole group (members live behind the detail view). */
+        class GroupCard(val group: TabGroup) : Row("g:" + group.id)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -233,10 +238,8 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         val pinned = core.tabs.pinnedTabs(sid)
         val groups = core.tabs.groupsFor(sid)
         if (pinned.isNotEmpty()) { rows += Row.Header(Section.PINNED, null); pinned.forEach { rows += Row.Card(it) } }
-        groups.forEach { g ->
-            rows += Row.Header(Section.GROUP, g)
-            if (!g.collapsed) core.tabs.tabsInGroup(g.id).filter { !it.pinned }.forEach { rows += Row.Card(it) }
-        }
+        // v2.3.0-beta-1: one mosaic card per group instead of a header + member cards.
+        groups.forEach { g -> rows += Row.GroupCard(g) }
         val ungrouped = core.tabs.ungroupedTabs(sid)
         if (groups.isNotEmpty() || pinned.isNotEmpty()) rows += Row.Header(Section.OTHER, null)
         ungrouped.forEach { rows += Row.Card(it) }
@@ -283,7 +286,12 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
 
     private fun scrollToCurrent() {
         val cur = browser?.currentTabIdOrNull() ?: return
-        val i = adapter.rows.indexOfFirst { it is Row.Card && it.tab.id == cur }
+        var i = adapter.rows.indexOfFirst { it is Row.Card && it.tab.id == cur }
+        if (i < 0) {
+            // v2.3.0-beta-1: a grouped tab has no card in the grid - scroll to its group card.
+            val gid = core.tabs.get(cur)?.groupId
+            if (gid != null) i = adapter.rows.indexOfFirst { it is Row.GroupCard && it.group.id == gid }
+        }
         if (i > 0) recycler.post { (recycler.layoutManager as? GridLayoutManager)?.scrollToPositionWithOffset(i, 0) }
     }
 
@@ -301,6 +309,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         adapter.rows.forEach { r ->
             when (r) {
                 is Row.Header -> current = r
+                is Row.GroupCard -> Unit   // v2.3.0-beta-1: group order travels through applyGroupOrder, not here
                 is Row.Card -> ordered += r.tab.id to when (current?.section) {
                     Section.GROUP -> current?.group?.id
                     Section.OTHER -> null
@@ -328,8 +337,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private var fingerX = 0f
     private var fingerY = 0f
     private var groupTargetId: String? = null
-    private var headerTarget: Row.Header? = null
-    private var headerTargetView: View? = null
+    /** v2.3.0-beta-1: the group card under the finger while dragging an ungrouped/foreign card (join target). */
+    private var groupTarget: TabGroup? = null
+    private var groupTargetView: View? = null
     /** A rebuild/tab refresh arrived while a drag ran; consumed right after the drop dispatch. */
     private var dragPendingRebuild = false
     private val swipePaint = Paint().apply { color = 0x33E53935 }   // translucent red behind a swiping card
@@ -340,9 +350,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
      */
     private fun clearDropTarget() {
         val prevId = groupTargetId
-        headerTargetView?.alpha = 1f
-        headerTargetView = null
-        headerTarget = null
+        groupTargetView?.alpha = 1f
+        groupTargetView = null
+        groupTarget = null
         groupTargetId = null
         if (prevId != null) core.tabs.get(prevId)?.let { adapter.refreshTab(it) }
     }
@@ -355,17 +365,17 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         card?.strokeWidth = (3 * resources.displayMetrics.density).toInt()
     }
 
-    private fun setHeaderTarget(view: View, header: Row.Header) {
-        if (header === headerTarget) return
+    private fun setGroupTarget(view: View, group: TabGroup) {
+        if (group === groupTarget) return
         clearDropTarget()
-        headerTarget = header
-        headerTargetView = view
+        groupTarget = group
+        groupTargetView = view
         view.alpha = 0.55f
     }
 
     /**
      * Recomputes where the finger is, on every gesture event: over another tab's card (both
-     * unpinned, not the same group) = grouping target; over a GROUP header while dragging a card
+     * unpinned, not the same group) = grouping target; over a group card while dragging a card
      * (card ungrouped or in another group) = join target; anything else clears the highlights.
      */
     private fun updateDropTarget() {
@@ -389,13 +399,10 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                     setCardTarget(under as? MaterialCardView, target.tab.id)
                 } else clearDropTarget()
             }
-            vh is HeaderVH && src is Row.Card -> {
-                val header = row as? Row.Header
-                if (header != null && header.section == Section.GROUP && !src.tab.pinned &&
-                    header.group?.id != src.tab.groupId
-                ) {
-                    setHeaderTarget(under, header)
-                } else clearDropTarget()
+            vh is GroupCardVH && src is Row.Card -> {
+                val group = (row as? Row.GroupCard)?.group
+                if (group != null && !src.tab.pinned && group.id != src.tab.groupId) setGroupTarget(under, group)
+                else clearDropTarget()
             }
             else -> clearDropTarget()
         }
@@ -469,6 +476,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         val adj = (if (to > from) to - 1 else to).coerceIn(0, copy.size)
         if (adj == from) return false                     // would land exactly where it already is
         val targetSection = sectionAt(copy, adj)
+        if (targetSection == Section.GROUP) return false   // v2.3.0-beta-1: cards never land positionally among group cards (join = drop target)
         if ((targetSection == Section.PINNED) != card.tab.pinned) return false   // pinned stays pinned, normal stays normal
         if (adj == 0 && copy.isNotEmpty() && copy[0] is Row.Header) return false  // nothing above the first header
         copy.add(adj, card)
@@ -499,12 +507,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         moveRowTo(draggedId, if (after) pos + 1 else pos)
     }
 
-    /** Dropping a card on a group header: land right below the header = first member of that group. */
-    private fun dropCardOnHeader(draggedId: String, header: Row.Header) {
-        val hIdx = adapter.rows.indexOf(header)
-        if (hIdx == -1) return
-        moveRowTo(draggedId, hIdx + 1)
-    }
+    /** v2.3.0-beta-1: dropping a card on a group card = join it (dispatched from clearView via groupTarget). */
 
     /**
      * v2.1.10: a GROUP header drags its block (header + its visible cards) to a new spot among the
@@ -513,19 +516,22 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
      * the first group header, never below the OTHER header) and a drop on its own span is a no-op.
      * Only the model order changes: TabManager.applyGroupOrder notifies, rebuild() re-renders.
      */
-    private fun dropHeader(fromPos: Int, x: Float, y: Float) {
+    /**
+     * v2.3.0-beta-1: a group card drags as ONE row (no member block): it snaps before/after the
+     * nearest group card, clamped to the group-card region, and the new group order is persisted
+     * with TabManager.applyGroupOrder.
+     */
+    private fun dropGroupCard(fromPos: Int, x: Float, y: Float) {
         val sid = sessionId ?: return
-        val header = adapter.rows.getOrNull(fromPos) as? Row.Header ?: return
-        if (header.section != Section.GROUP) return
+        if (adapter.rows.getOrNull(fromPos) !is Row.GroupCard) return
         var best: RecyclerView.ViewHolder? = null
         var bestDist = Float.MAX_VALUE
         for (i in 0 until recycler.childCount) {
             val c = recycler.getChildAt(i) ?: continue
-            val h = recycler.getChildViewHolder(c) as? HeaderVH ?: continue
+            val h = recycler.getChildViewHolder(c) as? GroupCardVH ?: continue
             val p = h.bindingAdapterPosition
             if (p == RecyclerView.NO_POSITION || p == fromPos) continue
-            val row = adapter.rows.getOrNull(p) as? Row.Header ?: continue
-            if (row.section != Section.GROUP) continue
+            if (adapter.rows.getOrNull(p) !is Row.GroupCard) continue
             val dx = maxOf(c.left - x, x - c.right, 0f)
             val dy = maxOf(c.top - y, y - c.bottom, 0f)
             val d2 = dx * dx + dy * dy
@@ -533,33 +539,25 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         }
         val snap = best ?: return
         val snapPos = snap.bindingAdapterPosition
-        var snapEnd = snapPos + 1
-        while (snapEnd < adapter.rows.size && adapter.rows[snapEnd] is Row.Card) snapEnd++
-        val to = if (y < (snap.itemView.top + snap.itemView.bottom) / 2f) snapPos else snapEnd
-        var selfEnd = fromPos + 1
-        while (selfEnd < adapter.rows.size && adapter.rows[selfEnd] is Row.Card) selfEnd++
-        val firstGroup = adapter.rows.indexOfFirst { (it as? Row.Header)?.section == Section.GROUP }
-        val otherIdx = adapter.rows.indexOfFirst { (it as? Row.Header)?.section == Section.OTHER }
-        val maxTo = if (otherIdx >= 0) otherIdx else adapter.rows.size
-        val clamped = to.coerceIn(firstGroup.coerceAtLeast(0), maxTo)
-        if (clamped in fromPos..selfEnd) return          // own span (before me / after my block) = no-op
-        val block = adapter.rows.subList(fromPos, selfEnd).toList()
+        val to = if (y < (snap.itemView.top + snap.itemView.bottom) / 2f) snapPos else snapPos + 1
+        val first = adapter.rows.indexOfFirst { it is Row.GroupCard }
+        val end = adapter.rows.indexOfLast { it is Row.GroupCard } + 1   // one past the last card
+        val clamped = to.coerceIn(first, end)
+        if (clamped == fromPos || clamped == fromPos + 1) return          // own slot = no-op
         val copy = adapter.rows.toMutableList()
-        copy.subList(fromPos, selfEnd).clear()
-        val adj = (if (clamped > fromPos) clamped - block.size else clamped).coerceIn(0, copy.size)
-        copy.addAll(adj, block)
-        val ids = copy.mapNotNull { r -> (r as? Row.Header)?.takeIf { it.section == Section.GROUP }?.group?.id }
+        val item = copy.removeAt(fromPos)
+        val adj = (if (clamped > fromPos) clamped - 1 else clamped).coerceIn(first, end - 1)
+        copy.add(adj, item)
+        val ids = copy.filterIsInstance<Row.GroupCard>().map { it.group.id }
         core.tabs.applyGroupOrder(sid, ids)
     }
 
     private val touchHelper = ItemTouchHelper(object : ItemTouchHelper.Callback() {
         override fun getMovementFlags(rv: RecyclerView, vh: RecyclerView.ViewHolder): Int {
             if (selectionMode) return 0
-            if (vh is HeaderVH) {
-                val row = adapter.rows.getOrNull(vh.bindingAdapterPosition) as? Row.Header ?: return 0
-                // v2.1.10: only GROUP headers drag (they carry their block); PINNED/OTHER are fixed anchors.
-                return if (row.section == Section.GROUP) makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) else 0
-            }
+            // v2.3.0-beta-1: group cards reorder (no swipe); plain headers are fixed anchors.
+            if (vh is GroupCardVH) return makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0)
+            if (vh is HeaderVH) return 0
             if (vh !is CardVH) return 0
             val card = adapter.rows.getOrNull(vh.bindingAdapterPosition) as? Row.Card
             // v2.1.7 (issue O): swipe-to-close, but never for a pinned tab - those must not vanish by accident.
@@ -598,7 +596,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             // it reads NO_POSITION in exactly the cancelled-drag case this path must survive.
             val row = draggedRow
             val targetId = groupTargetId
-            val targetHeader = headerTarget
+            val targetGroup = groupTarget
             val fx = fingerX
             val fy = fingerY
             clearDropTarget(); dragHolder = null; draggedRow = null
@@ -609,9 +607,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val inPlace = fx >= own.left && fx <= own.right && fy >= own.top && fy <= own.bottom
             when {
                 row is Row.Card && targetId != null && targetId != row.tab.id -> groupByDrag(row.tab.id, targetId)
-                row is Row.Card && targetHeader != null -> dropCardOnHeader(row.tab.id, targetHeader)
+                row is Row.Card && targetGroup != null -> {   // v2.3.0-beta-1: join the group card under the finger
+                    core.tabs.setTabGroup(row.tab.id, targetGroup.id)
+                    rebuild()
+                    browser?.snack(getString(R.string.group_created))
+                }
                 row is Row.Card && !inPlace -> dropCardReorder(row.tab.id, fx, fy, own)
-                row is Row.Header && !inPlace -> dropHeader(adapter.rows.indexOf(row), fx, fy)
+                row is Row.GroupCard && !inPlace -> dropGroupCard(adapter.rows.indexOf(row), fx, fy)
             }
             if (dragPendingRebuild) { dragPendingRebuild = false; rebuild() }
         }
@@ -811,7 +813,6 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         popup.menu.add(0, ID_GROUP_ARCHIVE, 100, R.string.archive_group_tabs)
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                R.id.action_group_open -> openGroup(g)
                 R.id.action_group_new_tab -> newTabInGroup(g)
                 R.id.action_group_rename -> GroupEditDialog.show(anchor, g) { name, color -> core.tabs.renameGroup(g.id, name, color) }
                 R.id.action_group_up -> core.tabs.moveGroup(g.sessionId, idx, idx - 1)
@@ -828,12 +829,6 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             true
         }
         popup.show()
-    }
-
-    private fun openGroup(g: TabGroup) {
-        core.tabs.setGroupCollapsed(g.id, false)
-        val first = core.tabs.tabsInGroup(g.id).firstOrNull()
-        if (first != null) { browser?.showTab(first); dismiss() } else newTabInGroup(g)
     }
 
     private fun newTabInGroup(g: TabGroup) {
@@ -853,16 +848,25 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         fun refreshTab(tab: Tab) { val i = rows.indexOfFirst { it is Row.Card && it.tab.id == tab.id }; if (i >= 0) notifyItemChanged(i) }
 
         override fun getItemId(position: Int): Long = rows[position].key.hashCode().toLong()
-        override fun getItemViewType(position: Int) = if (rows[position] is Row.Header) 0 else 1
+        override fun getItemViewType(position: Int) = when (rows[position]) {
+            is Row.Header -> 0
+            is Row.Card -> 1
+            is Row.GroupCard -> 2
+        }
         override fun getItemCount() = rows.size
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val inf = LayoutInflater.from(parent.context)
-            return if (viewType == 0) HeaderVH(inf.inflate(R.layout.item_tab_group, parent, false)) else CardVH(inf.inflate(R.layout.item_tab, parent, false))
+            return when (viewType) {
+                0 -> HeaderVH(inf.inflate(R.layout.item_tab_group, parent, false))
+                2 -> GroupCardVH(inf.inflate(R.layout.item_tab_group_card, parent, false))
+                else -> CardVH(inf.inflate(R.layout.item_tab, parent, false))
+            }
         }
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (val row = rows[position]) {
                 is Row.Header -> (holder as HeaderVH).bind(row)
                 is Row.Card -> (holder as CardVH).bind(row.tab)
+                is Row.GroupCard -> (holder as GroupCardVH).bind(row.group)
             }
         }
     }
@@ -875,34 +879,69 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         private val add: ImageButton = v.findViewById(R.id.groupAdd)
         private val more: ImageButton = v.findViewById(R.id.groupMore)
         fun bind(h: Row.Header) {
-            val g = h.group
+            // v2.3.0-beta-1: groups have their own card (GroupCardVH) - only section anchors remain.
             when (h.section) {
                 Section.PINNED -> {
                     name.text = getString(R.string.pinned_tabs); count.text = core.tabs.pinnedTabs(sessionId ?: "").size.toString()
                     toggle.isVisible = true; toggle.setImageResource(R.drawable.ic_pin)
                     dot.isVisible = false; add.isVisible = false; more.isVisible = false
-                    toggle.setOnClickListener(null)   // v2.3.0-beta-1: no stale collapse listener from a recycled GROUP row
+                    toggle.setOnClickListener(null)
                     itemView.setOnClickListener(null)
                 }
-                Section.OTHER -> {
+                else -> {
                     name.text = getString(R.string.ungrouped_tabs); count.text = ""
                     toggle.isVisible = false; dot.isVisible = false; add.isVisible = false; more.isVisible = false
                     toggle.setOnClickListener(null)
                     itemView.setOnClickListener(null)
                 }
-                Section.GROUP -> {
-                    g ?: return
-                    toggle.isVisible = true; dot.isVisible = true; add.isVisible = true; more.isVisible = true
-                    name.text = g.name
-                    val n = core.tabs.tabsInGroup(g.id).size
-                    count.text = if (n == 0) getString(R.string.group_empty) else n.toString()
-                    toggle.setImageResource(if (g.collapsed) R.drawable.ic_expand_more else R.drawable.ic_expand_less)
-                    dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(g.color) }
-                    // v2.3.0-beta-1: tapping the header opens the group detail view; the chevron keeps collapse.
-                    itemView.setOnClickListener { enterGroupView(g) }
-                    toggle.setOnClickListener { core.tabs.setGroupCollapsed(g.id, !g.collapsed) }
-                    add.setOnClickListener { newTabInGroup(g) }
-                    more.setOnClickListener { showGroupMenu(it, g) }
+            }
+        }
+    }
+
+    /**
+     * v2.3.0-beta-1: one cell for a whole group - 2x2 preview mosaic (+N overlay past 3 members),
+     * colour dot + name + menu. Tapping opens the group detail view; long-press drags the card
+     * to reorder groups (drop on it while dragging a tab = join).
+     */
+    private inner class GroupCardVH(v: View) : RecyclerView.ViewHolder(v) {
+        private val card = v as MaterialCardView
+        private val tiles = listOf<ImageView>(
+            v.findViewById(R.id.tile1), v.findViewById(R.id.tile2), v.findViewById(R.id.tile3), v.findViewById(R.id.tile4)
+        )
+        private val moreCount: TextView = v.findViewById(R.id.tileMore)
+        private val dot: View = v.findViewById(R.id.gcDot)
+        private val name: TextView = v.findViewById(R.id.gcName)
+        private val menu: View = v.findViewById(R.id.gcMore)
+
+        fun bind(g: TabGroup) {
+            val members = core.tabs.tabsInGroup(g.id).filter { !it.pinned }
+            name.text = g.name
+            dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(g.color) }
+            for (i in tiles.indices) {
+                val member = members.getOrNull(i)
+                if (member != null) bindTile(tiles[i], member) else { tiles[i].tag = null; tiles[i].setImageDrawable(null) }
+            }
+            val overflow = members.size > 3
+            tiles[3].isVisible = !overflow
+            moreCount.isVisible = overflow
+            if (overflow) moreCount.text = "+" + (members.size - 3)
+            itemView.setOnClickListener { enterGroupView(g) }
+            menu.setOnClickListener { showGroupMenu(it, g) }
+        }
+
+        /** Mosaic tile: RAM preview, else the persisted JPEG decoded off-thread (view-tag guard). */
+        private fun bindTile(iv: ImageView, tab: Tab) {
+            val bmp = tab.thumbnail
+            if (bmp != null && !bmp.isRecycled) { iv.setImageBitmap(bmp); return }
+            iv.setImageDrawable(null)
+            val id = tab.id
+            if (iv.tag == id) return
+            iv.tag = id
+            core.scope.launch(Dispatchers.IO) {
+                val disk = ThumbnailStore.load(id)
+                withContext(Dispatchers.Main) {
+                    if (iv.tag != id) return@withContext
+                    if (disk != null) { core.tabs.storeThumbnail(tab, disk); iv.setImageBitmap(disk) }
                 }
             }
         }
