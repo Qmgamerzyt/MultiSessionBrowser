@@ -842,7 +842,10 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val disk = ThumbnailStore.load(id)
             withContext(Dispatchers.Main) {
                 if (iv.tag != id) return@withContext   // holder rebound onto another tab
-                if (disk != null) { iv.setImageBitmap(disk); iv.isVisible = true; placeholder.isVisible = false }
+                if (disk != null) {
+                    core.tabs.storeThumbnail(tab, disk)   // promote to the RAM LRU so later binds skip disk
+                    iv.setImageBitmap(disk); iv.isVisible = true; placeholder.isVisible = false
+                }
             }
         }
     }
@@ -851,6 +854,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private fun bindFavicon(iv: ImageView, tab: Tab) {
         val bmp = tab.favicon
         if (bmp != null && !bmp.isRecycled) { iv.setImageBitmap(bmp); iv.isVisible = true; return }
+        iv.isVisible = false   // no icon yet - the header reads clean without one
         val id = tab.id
         if (iv.tag == id) return
         iv.tag = id
@@ -858,7 +862,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val disk = ThumbnailStore.loadFavicon(id)
             withContext(Dispatchers.Main) {
                 if (iv.tag != id) return@withContext
-                if (disk != null) { iv.setImageBitmap(disk); iv.isVisible = true }
+                if (disk != null) { tab.favicon = disk; iv.setImageBitmap(disk); iv.isVisible = true }
             }
         }
     }
