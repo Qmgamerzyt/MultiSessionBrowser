@@ -6,6 +6,7 @@ import app.multisession.browser.data.db.WorkspaceEntity
 import app.multisession.browser.data.db.WorkspaceGroupEntity
 import app.multisession.browser.data.db.WorkspaceItemEntity
 import app.multisession.browser.tabs.Tab
+import app.multisession.browser.tabs.ThumbnailStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +126,7 @@ class WorkspaceManager(private val core: BrowserCore) {
                     t.desktopMode = item.desktopMode
                     t.savedState = states[item.id]
                     tabs.persistTab(t)
+                    item.sourceTabId?.let { ThumbnailStore.copy(it, t.id) }   // v2.3.0-beta-1: restored tab keeps its preview
                 }
             }
             if (tab.groupId != gid) tabs.setTabGroup(tab.id, gid)

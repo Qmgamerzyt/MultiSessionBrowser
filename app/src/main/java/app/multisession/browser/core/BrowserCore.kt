@@ -59,6 +59,7 @@ class BrowserCore(val app: Application) {
     }
 
     init {
+        ThumbnailStore.init(app)   // v2.3.0-beta-1: on-disk tab previews before any restore stage runs
         Prefs.registerListener(prefListener)
         scope.launch {
             val failures = ArrayList<Pair<String, Throwable>>()

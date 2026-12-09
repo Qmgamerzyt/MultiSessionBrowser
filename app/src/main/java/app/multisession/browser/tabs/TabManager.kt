@@ -440,7 +440,7 @@ class TabManager(private val core: BrowserCore) {
         closedTabs.removeAll { it.id == e.id }
         closedTabs.add(0, e)
         tab.savedState?.let { closedStates[e.id] = it }
-        while (closedTabs.size > MAX_CLOSED) { val old = closedTabs.removeAt(closedTabs.size - 1); closedStates.remove(old.id) }
+        while (closedTabs.size > MAX_CLOSED) { val old = closedTabs.removeAt(closedTabs.size - 1); closedStates.remove(old.id); ThumbnailStore.delete(old.id) }
         val snap = tab.snapshot()
         core.persist {
             val json = withContext(Dispatchers.Default) { snap.stateJson() }
@@ -462,6 +462,7 @@ class TabManager(private val core: BrowserCore) {
         core.persist { core.repo.closedTabs.delete(e.id) }
         val gid = e.groupId?.let { resolveGroupForReopen(it, e) }
         val tab = createTab(sessionId, e.url, select = select, groupId = gid, pinned = e.pinned)
+        ThumbnailStore.copy(e.id, tab.id)   // v2.3.0-beta-1: reopened tab keeps the closed tab's preview
         tab.title = e.title
         tab.desktopMode = e.desktopMode
         // State of a tab closed in an earlier process run is parsed from JSON here (one tab, a few ms; the grid
@@ -500,9 +501,11 @@ class TabManager(private val core: BrowserCore) {
     }
 
     fun clearRecentlyClosed(sessionId: String) {
+        val closedIds = closedTabs.filter { it.sessionId == sessionId }.map { it.id }
         closedTabs.removeAll { it.sessionId == sessionId }
         closedGroups.removeAll { it.sessionId == sessionId }
         closedStates.clear()
+        closedIds.forEach { ThumbnailStore.delete(it) }   // v2.3.0-beta-1
         core.persist { core.repo.closedTabs.deleteForSession(sessionId); core.repo.closedGroups.deleteForSession(sessionId) }
         notifyTabsChanged(sessionId)
     }
@@ -521,6 +524,8 @@ class TabManager(private val core: BrowserCore) {
 
     /** Removes every tab and group of a browser session from memory and closes their GeckoSessions (used when deleting a session). */
     fun destroySession(sessionId: String) {
+        // v2.3.0-beta-1: preview files die with their session - ids collected before the rows go.
+        val thumbIds = allTabsFor(sessionId).map { it.id } + closedTabs.filter { it.sessionId == sessionId }.map { it.id }
         allTabsFor(sessionId).forEach { t ->
             tabs.remove(t.id)
             closeSession(t)
@@ -529,6 +534,7 @@ class TabManager(private val core: BrowserCore) {
         groups.values.filter { it.sessionId == sessionId }.map { it.id }.forEach { groups.remove(it) }
         closedTabs.removeAll { it.sessionId == sessionId }
         closedGroups.removeAll { it.sessionId == sessionId }
+        thumbIds.forEach { ThumbnailStore.delete(it) }
     }
 
     fun hibernateSession(sessionId: String) = allTabsFor(sessionId).forEach { hibernate(it) }

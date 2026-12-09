@@ -5,6 +5,7 @@ import app.multisession.browser.core.AppLog
 import app.multisession.browser.core.BrowserCore
 import app.multisession.browser.core.Prefs
 import app.multisession.browser.data.db.SessionEntity
+import app.multisession.browser.tabs.ThumbnailStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -167,9 +168,10 @@ class SessionManager(private val core: BrowserCore) {
     /** Duplicates tabs/URLs only. The copy gets a brand-new, empty profile: no cookies or logins are copied. */
     suspend fun duplicate(id: String): SessionEntity? {
         val src = get(id) ?: return null
-        val urls = core.tabs.tabsFor(id).map { it.url }
+        val srcTabs = core.tabs.tabsFor(id)
         val copy = create(core.app.getString(R.string.session_copy_name, src.name), src.color, false, select = false)
-        urls.forEach { core.tabs.createTab(copy.id, it, select = false) }
+        // v2.3.0-beta-1: pair each source tab with its copy so the preview travels with it.
+        srcTabs.forEach { s -> core.tabs.createTab(copy.id, s.url, select = false).also { n -> ThumbnailStore.copy(s.id, n.id) } }
         return copy
     }
 
