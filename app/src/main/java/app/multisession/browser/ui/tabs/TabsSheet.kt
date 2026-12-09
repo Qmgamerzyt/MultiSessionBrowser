@@ -381,61 +381,48 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     }
 
     /**
-     * v2.3.0-beta-2: recompute the drop targets from the DRAGGED CARD's drawn rect (layout bounds +
-     * tracked canvas translation), never from the thumb point. The thumb hides under the card at the
-     * grab offset, so finger-based detection missed targets the user could plainly see the card cover
-     * (own-slot corner, grid gaps, the "Other tabs" header) - the drop then silently did nothing or
-     * only reordered, and group-card joins never fired. The card with the largest overlap (>= 20% of
-     * its area) decides: over another tab's card (both unpinned, not the same group) = grouping
-     * target; over a group card while dragging a card (ungrouped or foreign) = join target; a pinned /
-     * same-group best match, headers, gaps and the dragged card's own slot = no target.
+     * v2.3.0-beta-3: centre-point targeting (Chrome parity). The card under the dragged card's
+     * drawn CENTRE decides - a tab there = group-ready, a mosaic there = join-ready, a gap or
+     * header = no target so the drop reorders. The old overlap-area contest let the 2x2 mosaic
+     * win every time (four cells of area), which hijacked ordinary rearranges into group joins:
+     * "wherever I take the tab it groups". Centre containment is size-independent, so a 1-cell
+     * tab and a 4-cell mosaic compete only on where the user actually aims.
      */
     private fun updateDropTarget() {
         val draggedVh = dragHolder ?: return
         val src = draggedRow
         if (src == null) { clearDropTarget(); return }
         val own = draggedVh.itemView
-        val rl = own.left + dragTX
-        val rt = own.top + dragTY
-        val rr = own.right + dragTX
-        val rb = own.bottom + dragTY
-        // (view, row, overlap area) for every card the drawn rect meaningfully covers
-        val candidates = mutableListOf<Triple<View, Row, Float>>()
+        val cx = own.left + own.width / 2f + dragTX
+        val cy = own.top + own.height / 2f + dragTY
         for (i in 0 until recycler.childCount) {
             val c = recycler.getChildAt(i) ?: continue
             if (c === own) continue
+            if (cx < c.left || cx > c.right || cy < c.top || cy > c.bottom) continue
             val vh = recycler.getChildViewHolder(c)
             if (vh !is CardVH && vh !is GroupCardVH) continue
             val pos = vh.bindingAdapterPosition
             val row = if (pos == RecyclerView.NO_POSITION) null else adapter.rows.getOrNull(pos)
             if (row == null) continue
-            val l = maxOf(c.left.toFloat(), rl); val t = maxOf(c.top.toFloat(), rt)
-            val r = minOf(c.right.toFloat(), rr); val b = minOf(c.bottom.toFloat(), rb)
-            if (r <= l || b <= t) continue
-            val area = (r - l) * (b - t)
-            if (area * 5f < c.width * c.height) continue   // <20% = grazing a gap edge, not aiming at it
-            candidates += Triple(c, row, area)
-        }
-        if (candidates.isEmpty()) { clearDropTarget(); return }
-        candidates.sortByDescending { it.third }
-        // The best-covered card decides alone: if it is not groupable (pinned / same group), the user
-        // aimed THERE - fall back to a worse-covered neighbour would group with the wrong tab.
-        val (view, row, _) = candidates.first()
-        when {
-            row is Row.Card && src is Row.Card -> {
-                val target = row.tab
-                val differentGroup = target.groupId == null || target.groupId != src.tab.groupId
-                if (target.id != src.tab.id && !target.pinned && !src.tab.pinned && differentGroup)
-                    setCardTarget(view as? MaterialCardView, target.id)
-                else clearDropTarget()
+            // Cards never overlap in the grid, so the first centre hit is the only hit.
+            when {
+                row is Row.Card && src is Row.Card -> {
+                    val target = row.tab
+                    val differentGroup = target.groupId == null || target.groupId != src.tab.groupId
+                    if (target.id != src.tab.id && !target.pinned && !src.tab.pinned && differentGroup)
+                        setCardTarget(c as? MaterialCardView, target.id)
+                    else clearDropTarget()
+                }
+                row is Row.GroupCard && src is Row.Card -> {
+                    val group = row.group
+                    if (!src.tab.pinned && group.id != src.tab.groupId) setGroupTarget(c, group)
+                    else clearDropTarget()
+                }
+                else -> clearDropTarget()
             }
-            row is Row.GroupCard && src is Row.Card -> {
-                val group = row.group
-                if (!src.tab.pinned && group.id != src.tab.groupId) setGroupTarget(view, group)
-                else clearDropTarget()
-            }
-            else -> clearDropTarget()
+            return
         }
+        clearDropTarget()
     }
 
     /**
