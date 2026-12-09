@@ -18,6 +18,7 @@ import app.multisession.browser.session.SessionIsolation
 import app.multisession.browser.session.SessionManager
 import app.multisession.browser.tabs.Tab
 import app.multisession.browser.tabs.TabManager
+import app.multisession.browser.tabs.ThumbnailStore
 import app.multisession.browser.workspaces.WorkspaceManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
