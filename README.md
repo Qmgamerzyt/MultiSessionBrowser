@@ -136,7 +136,15 @@ Issues and pull requests are welcome.
 Releases follow a **beta train**: while only fixes land, versions increment `2.2.0-beta-1`,
 `2.2.0-beta-2`, …; the next feature wave starts a new minor. After `2.2.0-stable` the app stays
 on the train again: each feature wave ships as `-beta-N` for on-device testing until the next
-stable cut (current wave: `2.3.0-beta-2`).
+stable cut (current wave: `2.3.0-beta-3`).
+
+### 2.3.0-beta-3
+- **Fixed — rearranging tabs no longer turns into a group join:** drop targeting picked the card
+  the dragged card *covered the most*, and the 2×2 group mosaic has four times the area of a tab,
+  so it won every contest — dragging a tab anywhere near a group joined it instead of reordering
+  ("wherever I take the tab it groups"). The target is now the card under the dragged card's
+  **centre** (Chrome-style hover): a tab there = group-ready, the mosaic there = join-ready, a gap
+  or section header = no target so the drop reorders.
 
 ### 2.3.0-beta-2
 - **Fixed — drop targets follow the dragged card, not your thumb:** group-or-reorder (and joining an
