@@ -1,5 +1,6 @@
 package app.multisession.browser.engine
 
+import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import app.multisession.browser.R
@@ -12,12 +13,16 @@ import app.multisession.browser.permissions.SitePermissionStore
 import app.multisession.browser.permissions.SitePermissionType
 import app.multisession.browser.tabs.PageError
 import app.multisession.browser.tabs.Tab
+import app.multisession.browser.tabs.ThumbnailStore
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
+
+/** v2.3.0-beta-1: favicon edge length stored per tab (matches the card's 16 dp icon at xxhdpi). */
+private const val FAVICON_PX = 48
 
 /**
  * All GeckoSession delegates of one tab (navigation, progress, content, permissions).
@@ -203,6 +208,14 @@ class TabDelegates(private val core: BrowserCore, private val tab: Tab) :
             core.tabs.persistTitle(tab)
             core.tabs.notifyTabUpdated(tab)
         }
+    }
+
+    // v2.3.0-beta-1: site icon for the Chrome-style tab card - 48 px, RAM + disk (never for incognito).
+    override fun onIconResponse(session: GeckoSession, bitmap: Bitmap) {
+        val scaled = Bitmap.createScaledBitmap(bitmap, FAVICON_PX, FAVICON_PX, true)
+        tab.favicon = scaled
+        ThumbnailStore.saveFavicon(tab.id, scaled, core.sessions.get(tab.sessionId)?.isPrivate != true)
+        core.tabs.notifyTabUpdated(tab)
     }
 
     override fun onFocusRequest(session: GeckoSession) {

@@ -24,11 +24,11 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import app.multisession.browser.BrowserApp
 import app.multisession.browser.R
-import app.multisession.browser.core.UrlUtils
 import app.multisession.browser.session.SessionManager
 import app.multisession.browser.tabs.Tab
 import app.multisession.browser.tabs.TabGroup
 import app.multisession.browser.tabs.TabManager
+import app.multisession.browser.tabs.ThumbnailStore
 import app.multisession.browser.ui.browser.BrowserActivity
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -36,6 +36,9 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Name + colour dialog for tab groups. */
 object GroupEditDialog {
@@ -822,13 +825,51 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         }
     }
 
+    /**
+     * v2.3.0-beta-1: preview for a card - RAM first, otherwise the persisted JPEG decoded
+     * off-thread. The view tag guards against a recycled holder binding a stale decode.
+     */
+    private fun bindThumb(iv: ImageView, placeholder: ImageView, tab: Tab) {
+        val bmp = tab.thumbnail
+        if (bmp != null && !bmp.isRecycled) { iv.setImageBitmap(bmp); iv.isVisible = true; placeholder.isVisible = false; return }
+        iv.setImageDrawable(null); iv.isVisible = false
+        placeholder.isVisible = true
+        placeholder.setImageResource(if (tab.isStartPage) R.drawable.ic_search else R.drawable.ic_language)
+        val id = tab.id
+        if (iv.tag == id) return   // a decode for this tab is already in flight (or ran and found nothing)
+        iv.tag = id
+        core.scope.launch(Dispatchers.IO) {
+            val disk = ThumbnailStore.load(id)
+            withContext(Dispatchers.Main) {
+                if (iv.tag != id) return@withContext   // holder rebound onto another tab
+                if (disk != null) { iv.setImageBitmap(disk); iv.isVisible = true; placeholder.isVisible = false }
+            }
+        }
+    }
+
+    /** v2.3.0-beta-1: favicon for a card header - RAM first, then the persisted PNG (same tag guard). */
+    private fun bindFavicon(iv: ImageView, tab: Tab) {
+        val bmp = tab.favicon
+        if (bmp != null && !bmp.isRecycled) { iv.setImageBitmap(bmp); iv.isVisible = true; return }
+        val id = tab.id
+        if (iv.tag == id) return
+        iv.tag = id
+        core.scope.launch(Dispatchers.IO) {
+            val disk = ThumbnailStore.loadFavicon(id)
+            withContext(Dispatchers.Main) {
+                if (iv.tag != id) return@withContext
+                if (disk != null) { iv.setImageBitmap(disk); iv.isVisible = true }
+            }
+        }
+    }
+
     private inner class CardVH(v: View) : RecyclerView.ViewHolder(v) {
         private val card = v as MaterialCardView
         private val bar: View = v.findViewById(R.id.tabGroupBar)
         private val thumb: ImageView = v.findViewById(R.id.tabThumbnail)
         private val placeholder: ImageView = v.findViewById(R.id.tabPlaceholder)
+        private val fav: ImageView = v.findViewById(R.id.tabFavicon)
         private val title: TextView = v.findViewById(R.id.tabTitle)
-        private val url: TextView = v.findViewById(R.id.tabUrl)
         private val live: View = v.findViewById(R.id.tabLive)
         private val pin: View = v.findViewById(R.id.tabPinned)
         private val more: View = v.findViewById(R.id.tabMore)
@@ -839,15 +880,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
 
         fun bind(tab: Tab) {
             title.text = tab.displayTitle(itemView.context)
-            url.text = if (tab.isStartPage) getString(R.string.start_page) else UrlUtils.displayHost(tab.url).ifBlank { tab.url }
             live.isVisible = tab.isLive
             pin.isVisible = tab.pinned
             val g = core.tabs.group(tab.groupId)
             bar.isVisible = g != null
             if (g != null) bar.setBackgroundColor(g.color)
-            val bmp = tab.thumbnail
-            if (bmp != null && !bmp.isRecycled) { thumb.setImageBitmap(bmp); thumb.isVisible = true; placeholder.isVisible = false }
-            else { thumb.setImageDrawable(null); thumb.isVisible = false; placeholder.isVisible = true; placeholder.setImageResource(if (tab.isStartPage) R.drawable.ic_search else R.drawable.ic_language) }
+            bindThumb(thumb, placeholder, tab)
+            bindFavicon(fav, tab)
             val isCurrent = browser?.currentTabIdOrNull() == tab.id
             card.strokeWidth = if (isCurrent) strokePx else 0
             card.strokeColor = strokeColor
