@@ -134,8 +134,19 @@ Issues and pull requests are welcome.
 ## Changelog
 
 Releases follow a **beta train**: while only fixes land, versions increment `2.2.0-beta-1`,
-`2.2.0-beta-2`, …; the next feature wave starts a new minor. As of `2.2.0-stable` the app is
-considered **stable** — new versions no longer carry a `-beta-N` suffix.
+`2.2.0-beta-2`, …; the next feature wave starts a new minor. After `2.2.0-stable` the app stays
+on the train again: each feature wave ships as `-beta-N` for on-device testing until the next
+stable cut (current wave: `2.3.0-beta-1`).
+
+### 2.3.0-beta-1
+- **New — real page previews on tab cards:** each card shows a JPEG of the actual page (captured
+  once the page finishes loading, never mid-load), persisted in a bounded 8 MB cache so previews
+  survive restarts; private/incognito sessions are never written to disk.
+- **New — one card per group:** a whole tab group occupies a single grid cell with a 2×2 preview
+  mosaic, `+N` overflow count, colour dot, name and menu — tapping it opens the group view.
+- **New — group detail view:** Chrome-style member list with back arrow, group name, add-tab and
+  menu; members can be drag-reordered there without ever ungrouping (order persists).
+- **Changed — tab card header:** favicon slot + title + close (URL row removed).
 
 ### 2.2.1-beta-1
 - **Fixed — header overlapping the status bar / notch on Android 15+:** devices running Android 15
