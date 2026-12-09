@@ -75,6 +75,7 @@ import app.multisession.browser.projects.editor.EditorActivity
 import app.multisession.browser.tabs.PageError
 import app.multisession.browser.tabs.Tab
 import app.multisession.browser.tabs.TabManager
+import app.multisession.browser.tabs.ThumbnailStore
 import app.multisession.browser.ui.downloads.DownloadsActivity
 import app.multisession.browser.ui.extensions.ExtensionsActivity
 import app.multisession.browser.ui.library.BookmarksActivity
@@ -2371,6 +2372,7 @@ class BrowserActivity : AppCompatActivity(), BrowserHost, ExtensionHost, TabMana
         val gv = geckoView ?: return
         val gs = tab.geckoSession ?: return
         if (gv.session !== gs || gv.parent == null || !gv.isVisible || gv.width <= 0 || gv.height <= 0) return
+        if (tab.isLoading) return   // v2.3.0-beta-1: never capture a half-painted white frame
         try {
             gv.capturePixels().accept({ bmp ->
                 if (bmp == null) return@accept
@@ -2380,6 +2382,8 @@ class BrowserActivity : AppCompatActivity(), BrowserHost, ExtensionHost, TabMana
                     val scale = (THUMBNAIL_WIDTH_PX / bmp.width.toFloat()).coerceAtMost(1f)
                     val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true)
                     if (scaled !== bmp) bmp.recycle()
+                    // v2.3.0-beta-1: persist to disk (never for incognito) so previews survive a restart.
+                    ThumbnailStore.save(tab.id, scaled, core.sessions.get(tab.sessionId)?.isPrivate != true)
                     withContext(Dispatchers.Main) { if (core.tabs.get(tab.id) != null) core.tabs.storeThumbnail(tab, scaled) else scaled.recycle() }
                 }
             }, { AppLog.d(TAG, "thumbnail failed: ${it?.message}") })
@@ -2387,6 +2391,15 @@ class BrowserActivity : AppCompatActivity(), BrowserHost, ExtensionHost, TabMana
             AppLog.d(TAG, "thumbnail not available: ${t.message}")
         }
     }
+
+    /** v2.3.0-beta-1: a page finished loading - capture its preview one frame later (final paint composited). */
+    override fun onPageSettled(tab: Tab) {
+        if (tab.id != currentTabId || tab.isLoading) return
+        geckoView?.postOnAnimation { captureThumbnail(tab) }
+    }
+
+    /** v2.3.0-beta-1: called by the tab grid when it opens so the live tab's preview is current. */
+    fun captureCurrentThumbnail() { currentTab?.let { captureThumbnail(it) } }
 
     private fun copyToClipboard(text: String) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("url", text))

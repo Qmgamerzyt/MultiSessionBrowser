@@ -181,6 +181,8 @@ class TabDelegates(private val core: BrowserCore, private val tab: Tab) :
         // The document is settled: push its page scale (v2.1.10: an explicit native set - a no-op
         // only when `appliedScale` already matches the wanted percent, see PageScale).
         PageScale.applyFor(core, tab)
+        // v2.3.0-beta-1: the final paint is due - let the host capture a fresh preview (kills white cards).
+        if (success) host?.onPageSettled(tab)
     }
 
     override fun onSecurityChange(session: GeckoSession, securityInfo: GeckoSession.ProgressDelegate.SecurityInformation) {

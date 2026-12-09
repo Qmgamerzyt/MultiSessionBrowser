@@ -28,6 +28,8 @@ interface BrowserHost {
     /** The tab shown in the GeckoView changed (null = the start page). v2.1.8: lets the host drop
      *  surfaces that belong to the previous tab, e.g. an open extension popup. */
     fun onDisplayedTabChanged(tab: Tab?) {}
+    /** The page finished loading and its final paint is due - capture a tab preview (v2.3.0-beta-1). */
+    fun onPageSettled(tab: Tab) {}
     /** The content process of the tab crashed or was killed; its GeckoSession is already closed. */
     fun onContentProcessGone(tab: Tab, crashed: Boolean)
 

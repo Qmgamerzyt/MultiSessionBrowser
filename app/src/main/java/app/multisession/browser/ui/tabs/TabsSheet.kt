@@ -157,6 +157,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         core.tabs.addListener(this)
         rebuild()
         scrollToCurrent()
+        browser?.captureCurrentThumbnail()   // v2.3.0-beta-1: fresh preview for the live tab on open
     }
 
     override fun onDestroyView() {
