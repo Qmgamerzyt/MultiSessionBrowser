@@ -2383,7 +2383,7 @@ class BrowserActivity : AppCompatActivity(), BrowserHost, ExtensionHost, TabMana
                     val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true)
                     if (scaled !== bmp) bmp.recycle()
                     // v2.3.0-beta-1: persist to disk (never for incognito) so previews survive a restart.
-                    ThumbnailStore.save(tab.id, scaled, core.sessions.get(tab.sessionId)?.isPrivate != true)
+                    ThumbnailStore.save(tab.id, scaled, core.sessions.get(tab.sessionId)?.isPrivate == false)
                     withContext(Dispatchers.Main) { if (core.tabs.get(tab.id) != null) core.tabs.storeThumbnail(tab, scaled) else scaled.recycle() }
                 }
             }, { AppLog.d(TAG, "thumbnail failed: ${it?.message}") })

@@ -126,7 +126,7 @@ class WorkspaceManager(private val core: BrowserCore) {
                     t.desktopMode = item.desktopMode
                     t.savedState = states[item.id]
                     tabs.persistTab(t)
-                    item.sourceTabId?.let { ThumbnailStore.copy(it, t.id) }   // v2.3.0-beta-1: restored tab keeps its preview
+                    item.sourceTabId?.let { ThumbnailStore.copy(it, t.id, core.sessions.get(sessionId)?.isPrivate == false) }   // v2.3.0-beta-1: restored tab keeps its preview (never for incognito)
                 }
             }
             if (tab.groupId != gid) tabs.setTabGroup(tab.id, gid)

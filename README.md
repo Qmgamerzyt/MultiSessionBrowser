@@ -146,7 +146,8 @@ stable cut (current wave: `2.3.0-beta-1`).
   mosaic, `+N` overflow count, colour dot, name and menu — tapping it opens the group view.
 - **New — group detail view:** Chrome-style member list with back arrow, group name, add-tab and
   menu; members can be drag-reordered there without ever ungrouping (order persists).
-- **Changed — tab card header:** favicon slot + title + close (URL row removed).
+- **Changed — tab card header:** title + close in a compact header (URL row removed; the favicon
+  slot is reserved — GeckoView 155 exposes no site-icon callback, so it stays empty for now).
 
 ### 2.2.1-beta-1
 - **Fixed — header overlapping the status bar / notch on Android 15+:** devices running Android 15

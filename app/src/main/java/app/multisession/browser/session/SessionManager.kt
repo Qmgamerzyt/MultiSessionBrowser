@@ -170,8 +170,9 @@ class SessionManager(private val core: BrowserCore) {
         val src = get(id) ?: return null
         val srcTabs = core.tabs.tabsFor(id)
         val copy = create(core.app.getString(R.string.session_copy_name, src.name), src.color, false, select = false)
-        // v2.3.0-beta-1: pair each source tab with its copy so the preview travels with it.
-        srcTabs.forEach { s -> core.tabs.createTab(copy.id, s.url, select = false).also { n -> ThumbnailStore.copy(s.id, n.id) } }
+        // v2.3.0-beta-1: pair each source tab with its copy so the preview travels with it
+        // (gated on the SOURCE session: a private session has no files to copy anyway).
+        srcTabs.forEach { s -> core.tabs.createTab(copy.id, s.url, select = false).also { n -> ThumbnailStore.copy(s.id, n.id, src.isPrivate == false) } }
         return copy
     }
 

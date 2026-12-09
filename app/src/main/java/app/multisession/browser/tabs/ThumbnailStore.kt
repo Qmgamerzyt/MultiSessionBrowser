@@ -17,6 +17,8 @@ import java.io.File
  * permanent removal is [delete].
  *
  * Every function performs file I/O - call from `Dispatchers.IO`/`Default`, never the main thread.
+ * [copy] and [delete] are the exception: they queue onto a private single-thread executor, so the
+ * lifecycle hooks that run on the main thread (close trim, session destroy, Undo) never block on I/O.
  * All failure paths log through [AppLog]; nothing is swallowed silently.
  *
  * v2.3.0-beta-1
@@ -29,12 +31,23 @@ object ThumbnailStore {
     private const val THUMB_EXT = ".jpg"
     private const val FAV_EXT = ".fav.png"
 
+    /** Serial queue for the small copy/delete operations called from main-thread lifecycle hooks. */
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "ThumbStore") }
+
     @Volatile
     private var dir: File? = null
 
     /** Called once from BrowserCore.init. */
     fun init(context: Context) {
-        dir = File(context.filesDir, "thumbs").apply { mkdirs() }
+        val d = File(context.filesDir, "thumbs").apply { mkdirs() }
+        dir = d
+        // Sweep temp files a killed write may have left behind (write() renames or deletes them);
+        // queued so startup never blocks on directory I/O.
+        io.execute {
+            d.listFiles { f -> f.isFile && f.name.endsWith(".tmp") }?.forEach {
+                if (!it.delete()) AppLog.w(TAG, "stale tmp not deleted: ${it.name}")
+            }
+        }
     }
 
     /** JPEG-encodes [bmp] (already <=360 px) atomically, then prunes the budget. No-op when [persist] is false. */
@@ -62,26 +75,34 @@ object ThumbnailStore {
     /** Decoded favicon, or null when absent/corrupt. */
     fun loadFavicon(tabId: String): Bitmap? = decode(File(dir ?: return null, tabId + FAV_EXT))
 
-    /** Copies thumb + favicon from one tab id to another (close -> Undo / workspace restore mint new ids). */
-    fun copy(fromTabId: String, toTabId: String) {
-        if (fromTabId == toTabId) return
+    /**
+     * Copies thumb + favicon from one tab id to another (close -> Undo / workspace restore mint new ids).
+     * Queued on the store's IO thread; [persist] is the caller's session-privacy gate - pass false for
+     * private/incognito sessions so a copy can never materialise a preview on disk for one.
+     */
+    fun copy(fromTabId: String, toTabId: String, persist: Boolean = true) {
+        if (!persist || fromTabId == toTabId) return
         val d = dir ?: return
-        try {
-            File(d, fromTabId + THUMB_EXT).takeIf { it.exists() }?.copyTo(File(d, toTabId + THUMB_EXT), overwrite = true)
-            File(d, fromTabId + FAV_EXT).takeIf { it.exists() }?.copyTo(File(d, toTabId + FAV_EXT), overwrite = true)
-        } catch (t: Throwable) {
-            AppLog.w(TAG, "copy failed $fromTabId -> $toTabId", t)
+        io.execute {
+            try {
+                File(d, fromTabId + THUMB_EXT).takeIf { it.exists() }?.copyTo(File(d, toTabId + THUMB_EXT), overwrite = true)
+                File(d, fromTabId + FAV_EXT).takeIf { it.exists() }?.copyTo(File(d, toTabId + FAV_EXT), overwrite = true)
+            } catch (t: Throwable) {
+                AppLog.w(TAG, "copy failed $fromTabId -> $toTabId", t)
+            }
         }
     }
 
-    /** Removes both files of a tab id (permanent close trim, session destroy, budget). */
+    /** Removes both files of a tab id (permanent close trim, session destroy, budget). Queued on the IO thread. */
     fun delete(tabId: String) {
         val d = dir ?: return
-        try {
-            File(d, tabId + THUMB_EXT).delete()
-            File(d, tabId + FAV_EXT).delete()
-        } catch (t: Throwable) {
-            AppLog.w(TAG, "delete failed $tabId", t)
+        io.execute {
+            try {
+                File(d, tabId + THUMB_EXT).delete()
+                File(d, tabId + FAV_EXT).delete()
+            } catch (t: Throwable) {
+                AppLog.w(TAG, "delete failed $tabId", t)
+            }
         }
     }
 

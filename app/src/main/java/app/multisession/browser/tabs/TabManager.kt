@@ -270,7 +270,9 @@ class TabManager(private val core: BrowserCore) {
      */
     fun reorderGroupMembers(groupId: String, orderedIds: List<String>): Boolean {
         val g = groups[groupId] ?: return false
-        val members = tabsInGroup(groupId).map { it.id }.toSet()
+        // Mirrors the group view's rows: pinned members are hidden there, so they are neither
+        // part of the ordered id set nor allowed to make the validation fail (Focus 3).
+        val members = tabsInGroup(groupId).filter { !it.pinned }.map { it.id }.toSet()
         if (orderedIds.size != members.size || !orderedIds.all { members.contains(it) }) {
             AppLog.w(TAG, "reorderGroupMembers ignored: id set does not match group $groupId")
             return false
@@ -484,7 +486,7 @@ class TabManager(private val core: BrowserCore) {
         core.persist { core.repo.closedTabs.delete(e.id) }
         val gid = e.groupId?.let { resolveGroupForReopen(it, e) }
         val tab = createTab(sessionId, e.url, select = select, groupId = gid, pinned = e.pinned)
-        ThumbnailStore.copy(e.id, tab.id)   // v2.3.0-beta-1: reopened tab keeps the closed tab's preview
+        ThumbnailStore.copy(e.id, tab.id, core.sessions.get(sessionId)?.isPrivate == false)   // v2.3.0-beta-1: reopened tab keeps the closed tab's preview (never for incognito)
         tab.title = e.title
         tab.desktopMode = e.desktopMode
         // State of a tab closed in an earlier process run is parsed from JSON here (one tab, a few ms; the grid

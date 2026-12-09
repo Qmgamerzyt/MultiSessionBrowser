@@ -182,11 +182,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         view.findViewById<View>(R.id.bulkDone).setOnClickListener { setSelectionMode(false) }
 
         core.tabs.addListener(this)
-        // v2.3.0-beta-1: system BACK exits the group view first; only a plain grid closes the sheet
-        // (the key listener runs before the dialog would dismiss itself).
+        // v2.3.0-beta-1: system BACK exits the group view first; only a plain grid closes the sheet.
+        // BOTH key actions must be consumed: letting ACTION_DOWN reach Dialog.dispatchKeyEvent would
+        // trigger its isTracking()/cancel() path and dismiss the whole sheet before ACTION_UP runs.
         dialog?.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && groupViewId != null) {
-                exitGroupView(); true
+            if (keyCode == KeyEvent.KEYCODE_BACK && groupViewId != null) {
+                if (event.action == KeyEvent.ACTION_UP) exitGroupView()
+                true
             } else false
         }
         rebuild()
@@ -925,7 +927,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             tiles[3].isVisible = !overflow
             moreCount.isVisible = overflow
             if (overflow) moreCount.text = "+" + (members.size - 3)
-            itemView.setOnClickListener { enterGroupView(g) }
+            // v2.3.0-beta-1: a group card tap opens the detail view - never while selecting
+            // (entering would retainAll the selection down to this group's members only).
+            itemView.setOnClickListener { if (!selectionMode) enterGroupView(g) }
             menu.setOnClickListener { showGroupMenu(it, g) }
         }
 
@@ -941,7 +945,12 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                 val disk = ThumbnailStore.load(id)
                 withContext(Dispatchers.Main) {
                     if (iv.tag != id) return@withContext
-                    if (disk != null) { core.tabs.storeThumbnail(tab, disk); iv.setImageBitmap(disk) }
+                    // A fresher capture may have arrived while decoding - never clobber it with disk.
+                    val fresh = tab.thumbnail
+                    when {
+                        fresh != null && !fresh.isRecycled -> iv.setImageBitmap(fresh)
+                        disk != null -> { core.tabs.storeThumbnail(tab, disk); iv.setImageBitmap(disk) }
+                    }
                 }
             }
         }
@@ -964,6 +973,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val disk = ThumbnailStore.load(id)
             withContext(Dispatchers.Main) {
                 if (iv.tag != id) return@withContext   // holder rebound onto another tab
+                // A capture may have landed while decoding - the fresh RAM frame wins over stale disk.
+                val fresh = tab.thumbnail
+                if (fresh != null && !fresh.isRecycled) { iv.setImageBitmap(fresh); iv.isVisible = true; placeholder.isVisible = false; return@withContext }
                 if (disk != null) {
                     core.tabs.storeThumbnail(tab, disk)   // promote to the RAM LRU so later binds skip disk
                     iv.setImageBitmap(disk); iv.isVisible = true; placeholder.isVisible = false
