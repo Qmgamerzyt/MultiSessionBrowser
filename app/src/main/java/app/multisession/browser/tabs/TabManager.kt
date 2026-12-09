@@ -261,6 +261,28 @@ class TabManager(private val core: BrowserCore) {
         notifyTabsChanged(sessionId)
     }
 
+    /**
+     * Reorders one group's members without touching any other tab (v2.3.0-beta-1, Review Focus 3 fix):
+     * [orderedIds] must be exactly the group's non-archived member ids, in their new order. applyOrder()
+     * rejects partial lists, so the FULL session order is rebuilt here - members swap among their own
+     * slots, every other tab keeps its position and group. Returns false when the group is unknown or
+     * the id set does not match (logged, nothing written).
+     */
+    fun reorderGroupMembers(groupId: String, orderedIds: List<String>): Boolean {
+        val g = groups[groupId] ?: return false
+        val members = tabsInGroup(groupId).map { it.id }.toSet()
+        if (orderedIds.size != members.size || !orderedIds.all { members.contains(it) }) {
+            AppLog.w(TAG, "reorderGroupMembers ignored: id set does not match group $groupId")
+            return false
+        }
+        val full = tabsFor(g.sessionId).map { it.id to it.groupId }.toMutableList()
+        val slots = full.indices.filter { full[it].first in members }
+        var k = 0
+        for (i in slots) full[i] = orderedIds[k++] to groupId
+        applyOrder(g.sessionId, full)
+        return true
+    }
+
     /** Pinned first, then groups (group order, tabs keep their relative order), then ungrouped tabs. Positions become 0..n-1. */
     private fun normalizeOrder(sessionId: String) {
         val gIndex = groupsFor(sessionId).withIndex().associate { it.value.id to it.index }

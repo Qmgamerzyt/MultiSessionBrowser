@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Parcelable
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -98,6 +100,16 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private val selected = LinkedHashSet<String>()
     private var selectionMode = false
     private var spanCount = 2
+    // v2.3.0-beta-1: group detail view - non-null while only one group's members are shown.
+    private var groupViewId: String? = null
+    private var gridScrollPos: Parcelable? = null
+    private lateinit var titleRow: View
+    private lateinit var groupBar: View
+    private lateinit var groupBack: View
+    private lateinit var groupDot: View
+    private lateinit var groupName2: TextView
+    private lateinit var groupNewTab: View
+    private lateinit var groupMore: View
 
     enum class Section { PINNED, GROUP, OTHER }
 
@@ -117,6 +129,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         subtitle = view.findViewById(R.id.sheetSubtitle)
         emptyView = view.findViewById(R.id.emptyView)
+        titleRow = view.findViewById(R.id.titleRow)
+        groupBar = view.findViewById(R.id.groupBar)
+        groupBack = view.findViewById(R.id.groupBack)
+        groupDot = view.findViewById(R.id.groupDot)
+        groupName2 = view.findViewById(R.id.groupName2)
+        groupNewTab = view.findViewById(R.id.groupNewTab)
+        groupMore = view.findViewById(R.id.groupMore)
         selectionBar = view.findViewById(R.id.selectionBar)
         selectionCount = view.findViewById(R.id.selectionCount)
         selectButton = view.findViewById(R.id.selectButton)
@@ -158,6 +177,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         view.findViewById<View>(R.id.bulkDone).setOnClickListener { setSelectionMode(false) }
 
         core.tabs.addListener(this)
+        // v2.3.0-beta-1: system BACK exits the group view first; only a plain grid closes the sheet
+        // (the key listener runs before the dialog would dismiss itself).
+        dialog?.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && groupViewId != null) {
+                exitGroupView(); true
+            } else false
+        }
         rebuild()
         scrollToCurrent()
         browser?.captureCurrentThumbnail()   // v2.3.0-beta-1: fresh preview for the live tab on open
@@ -184,6 +210,26 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         if (dragHolder != null) { dragPendingRebuild = true; return }
         val sid = sessionId ?: return
         val rows = mutableListOf<Row>()
+        // v2.3.0-beta-1: group detail view - only the open group's member cards; a deleted group
+        // (or a session switch) falls back to the grid.
+        val openGroup = groupViewId?.let { core.tabs.group(it) }?.takeIf { it.sessionId == sid }
+        if (groupViewId != null && openGroup == null) groupViewId = null
+        if (openGroup != null) {
+            core.tabs.tabsInGroup(openGroup.id).filter { !it.pinned }.forEach { rows += Row.Card(it) }
+            adapter.submit(rows)
+            bindGroupBar(openGroup)
+            titleRow.isVisible = false
+            groupBar.isVisible = true
+            emptyView.isVisible = rows.isEmpty()
+            if (selectionMode) {
+                val visible = rows.filterIsInstance<Row.Card>().map { it.tab.id }.toSet()
+                selected.retainAll(visible)
+                updateSelectionBar()
+            }
+            return
+        }
+        titleRow.isVisible = true
+        groupBar.isVisible = false
         val pinned = core.tabs.pinnedTabs(sid)
         val groups = core.tabs.groupsFor(sid)
         if (pinned.isNotEmpty()) { rows += Row.Header(Section.PINNED, null); pinned.forEach { rows += Row.Card(it) } }
@@ -208,6 +254,33 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         }
     }
 
+    /** v2.3.0-beta-1: Chrome-style group detail - members only; the grid scroll position waits for BACK. */
+    private fun enterGroupView(g: TabGroup) {
+        gridScrollPos = (recycler.layoutManager as GridLayoutManager).onSaveInstanceState()
+        groupViewId = g.id
+        rebuild()
+        recycler.scrollToPosition(0)
+    }
+
+    /** v2.3.0-beta-1: back to the grid at the position it was left at (falls back to the live tab). */
+    private fun exitGroupView() {
+        groupViewId = null
+        rebuild()
+        val pos = gridScrollPos
+        gridScrollPos = null
+        if (pos != null) (recycler.layoutManager as GridLayoutManager)?.onRestoreInstanceState(pos)
+        else scrollToCurrent()
+    }
+
+    /** v2.3.0-beta-1: header row of the group detail view. */
+    private fun bindGroupBar(g: TabGroup) {
+        groupName2.text = g.name
+        groupDot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(g.color) }
+        groupBack.setOnClickListener { exitGroupView() }
+        groupNewTab.setOnClickListener { newTabInGroup(g) }
+        groupMore.setOnClickListener { showGroupMenu(it, g) }
+    }
+
     private fun scrollToCurrent() {
         val cur = browser?.currentTabIdOrNull() ?: return
         val i = adapter.rows.indexOfFirst { it is Row.Card && it.tab.id == cur }
@@ -217,6 +290,12 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     /** Reads the displayed order back into the model (hidden tabs of collapsed groups keep their group). */
     private fun commitOrder() {
         val sid = sessionId ?: return
+        // v2.3.0-beta-1: inside the group view the rows are members only - reorder within the group
+        // (the grid's header scan would otherwise see no GROUP header and ungroup every member).
+        groupViewId?.let { gid ->
+            core.tabs.reorderGroupMembers(gid, adapter.rows.filterIsInstance<Row.Card>().map { it.tab.id })
+            return
+        }
         val ordered = mutableListOf<Pair<String, String?>>()
         var current: Row.Header? = null
         adapter.rows.forEach { r ->
@@ -802,11 +881,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                     name.text = getString(R.string.pinned_tabs); count.text = core.tabs.pinnedTabs(sessionId ?: "").size.toString()
                     toggle.isVisible = true; toggle.setImageResource(R.drawable.ic_pin)
                     dot.isVisible = false; add.isVisible = false; more.isVisible = false
+                    toggle.setOnClickListener(null)   // v2.3.0-beta-1: no stale collapse listener from a recycled GROUP row
                     itemView.setOnClickListener(null)
                 }
                 Section.OTHER -> {
                     name.text = getString(R.string.ungrouped_tabs); count.text = ""
                     toggle.isVisible = false; dot.isVisible = false; add.isVisible = false; more.isVisible = false
+                    toggle.setOnClickListener(null)
                     itemView.setOnClickListener(null)
                 }
                 Section.GROUP -> {
@@ -817,7 +898,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                     count.text = if (n == 0) getString(R.string.group_empty) else n.toString()
                     toggle.setImageResource(if (g.collapsed) R.drawable.ic_expand_more else R.drawable.ic_expand_less)
                     dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(g.color) }
-                    itemView.setOnClickListener { core.tabs.setGroupCollapsed(g.id, !g.collapsed) }
+                    // v2.3.0-beta-1: tapping the header opens the group detail view; the chevron keeps collapse.
+                    itemView.setOnClickListener { enterGroupView(g) }
+                    toggle.setOnClickListener { core.tabs.setGroupCollapsed(g.id, !g.collapsed) }
                     add.setOnClickListener { newTabInGroup(g) }
                     more.setOnClickListener { showGroupMenu(it, g) }
                 }

@@ -7,6 +7,7 @@
     android:paddingTop="8dp">
 
     <LinearLayout
+        android:id="@+id/titleRow"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:gravity="center_vertical"
@@ -49,6 +50,47 @@
             android:src="@drawable/ic_checklist" />
         <ImageButton
             android:id="@+id/moreButton"
+            style="@style/CompactBarButton"
+            android:contentDescription="@string/more_options"
+            android:src="@drawable/ic_more_vert" />
+    </LinearLayout>
+
+    <!-- v2.3.0-beta-1: group detail header - shown instead of titleRow while a group view is open. -->
+    <LinearLayout
+        android:id="@+id/groupBar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone">
+        <ImageButton
+            android:id="@+id/groupBack"
+            style="@style/CompactBarButton"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_arrow_back" />
+        <View
+            android:id="@+id/groupDot"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_dot" />
+        <TextView
+            android:id="@+id/groupName2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="?attr/textAppearanceTitleMedium" />
+        <ImageButton
+            android:id="@+id/groupNewTab"
+            style="@style/CompactBarButton"
+            android:contentDescription="@string/new_tab_in_group"
+            android:src="@drawable/ic_add" />
+        <ImageButton
+            android:id="@+id/groupMore"
             style="@style/CompactBarButton"
             android:contentDescription="@string/more_options"
             android:src="@drawable/ic_more_vert" />
