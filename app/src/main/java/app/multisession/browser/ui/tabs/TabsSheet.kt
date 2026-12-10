@@ -106,6 +106,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private val selected = LinkedHashSet<String>()
     private var selectionMode = false
     private var spanCount = 2
+    /** v2.3.0-beta-2 (Chrome On6.a): current grid cell height in px; recomputed whenever the
+     *  recycler width or span count changes, applied to every non-header item at bind time. */
+    private var cellHeightPx = 0
     // v2.3.0-beta-1: group detail view - non-null while only one group's members are shown.
     private var groupViewId: String? = null
     private var gridScrollPos: Parcelable? = null
@@ -151,8 +154,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         selectAllButton = view.findViewById(R.id.bulkSelectAll)
         adapter = Adapter()
         recycler = view.findViewById(R.id.tabsRecycler)
-        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || resources.configuration.smallestScreenWidthDp >= 600
-        spanCount = if (wide) 3 else 2
+        spanCount = chromeSpanCount()
         recycler.layoutManager = GridLayoutManager(requireContext(), spanCount).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int) = if (adapter.rows.getOrNull(position) is Row.Header) spanCount else 1
@@ -161,6 +163,19 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         recycler.adapter = adapter
         recycler.setHasFixedSize(false)
         recycler.setItemViewCacheSize(12)
+        // v2.3.0-beta-2 (Chrome Wi6.E / On6.a): re-derive span count + cell height whenever the
+        // sheet's width changes. The activity handles rotation via configChanges, so this view is
+        // NOT recreated on rotate - this listener is the real recompute path.
+        recycler.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
+            val span = chromeSpanCount()
+            if (span != spanCount) {
+                spanCount = span
+                (recycler.layoutManager as? GridLayoutManager)?.spanCount = span
+            }
+            recomputeCellHeight()
+            adapter.notifyDataSetChanged()
+        }
         touchHelper.attachToRecyclerView(recycler)
         // v2.1.7 (issue O) / v2.1.10 (A9): observe the gesture without changing how the events are
         // delivered (always false -> RecyclerView/ItemTouchHelper see every event as before); the
@@ -203,6 +218,41 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     override fun onDestroyView() {
         core.tabs.removeListener(this)
         super.onDestroyView()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The activity keeps configChanges for orientation/screenSize, so this fragment survives
+        // rotation and gets the callback directly (no onViewCreated re-run).
+        if (!::recycler.isInitialized) return
+        val span = chromeSpanCount()
+        if (span != spanCount) {
+            spanCount = span
+            (recycler.layoutManager as? GridLayoutManager)?.spanCount = span
+        }
+        recomputeCellHeight()
+        rebuild()
+    }
+
+    /** Chrome Wi6.E: screenWidthDp < 600 -> 2 columns, 600-799 -> 3, >= 800 -> 4. */
+    private fun chromeSpanCount(): Int = when (resources.configuration.screenWidthDp) {
+        in 0..599 -> 2
+        in 600..799 -> 3
+        else -> 4
+    }
+
+    /**
+     * Chrome On6.a: cellH = (colW - 24dp) / 0.85 + 60dp, colW = (recycler width - 16dp padding)
+     * / spanCount. 0.85 is the card's width/height portrait ratio, 24dp and 60dp are the exact
+     * margins + title row + thumbnail insets (see design doc 2026-12-10, section 1).
+     */
+    private fun recomputeCellHeight() {
+        if (!::recycler.isInitialized) return
+        val usable = recycler.width - recycler.paddingStart - recycler.paddingEnd
+        if (usable <= 0 || spanCount <= 0) return
+        val d = resources.displayMetrics.density
+        val colW = usable / spanCount
+        cellHeightPx = (((colW - 24 * d) / 0.85f) + 60 * d).toInt()
     }
 
     override fun onTabsChanged(sessionId: String) { if (sessionId == this.sessionId && ::adapter.isInitialized) rebuild() }
@@ -889,6 +939,11 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             }
         }
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            // v2.3.0-beta-2 (Chrome): exact cell height on cards; headers keep their own height.
+            if (cellHeightPx > 0 && rows[position] !is Row.Header) {
+                val lp = holder.itemView.layoutParams
+                if (lp.height != cellHeightPx) { lp.height = cellHeightPx; holder.itemView.layoutParams = lp }
+            }
             when (val row = rows[position]) {
                 is Row.Header -> (holder as HeaderVH).bind(row)
                 is Row.Card -> (holder as CardVH).bind(row.tab)
