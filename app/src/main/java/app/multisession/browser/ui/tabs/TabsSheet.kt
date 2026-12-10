@@ -443,14 +443,17 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
      * live reflow moves the slot (ItemTouchHelper keeps mSelectedStart fixed at select()).
      */
     private fun overlapTarget(dragged: View): View? {
-        val d = Rect(dragged.left + dragTX, dragged.top + dragTY, dragged.right + dragTX, dragged.bottom + dragTY)
+        val d = Rect(
+            (dragged.left + dragTX).toInt(), (dragged.top + dragTY).toInt(),
+            (dragged.right + dragTX).toInt(), (dragged.bottom + dragTY).toInt()
+        )
         for (i in 0 until recycler.childCount) {
             val c = recycler.getChildAt(i) ?: continue
             if (c === dragged) continue
             val r = Rect(c.left, c.top, c.right, c.bottom)
             if (!r.intersect(d)) continue
             val area = r.width().toLong() * r.height()
-            val own = c.width().toLong() * c.height()
+            val own = c.width.toLong() * c.height
             if (area * 2 > own) return c
         }
         return null
