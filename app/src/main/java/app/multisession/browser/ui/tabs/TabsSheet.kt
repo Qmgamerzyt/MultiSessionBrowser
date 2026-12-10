@@ -930,7 +930,8 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
      * to reorder groups (drop on it while dragging a tab = join).
      */
     private inner class GroupCardVH(v: View) : RecyclerView.ViewHolder(v) {
-        private val card = v as MaterialCardView
+        private val card: MaterialCardView = v.findViewById(R.id.gcCard)
+        private val ring: View = v.findViewById(R.id.dropRing)
         private val tiles = listOf<ImageView>(
             v.findViewById(R.id.tile1), v.findViewById(R.id.tile2), v.findViewById(R.id.tile3), v.findViewById(R.id.tile4)
         )
@@ -953,7 +954,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             if (overflow) moreCount.text = "+" + (members.size - 3)
             // v2.3.0-beta-1: a group card tap opens the detail view - never while selecting
             // (entering would retainAll the selection down to this group's members only).
-            itemView.setOnClickListener { if (!selectionMode) enterGroupView(g) }
+            // v2.3.0-beta-2: listener on the INNER card - the item root is now a FrameLayout
+            // (drop ring + card) and clicks land on the card child, not the root.
+            card.setOnClickListener { if (!selectionMode) enterGroupView(g) }
             menu.setOnClickListener { showGroupMenu(it, g) }
         }
 
@@ -1026,8 +1029,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     }
 
     private inner class CardVH(v: View) : RecyclerView.ViewHolder(v) {
-        private val card = v as MaterialCardView
-        private val bar: View = v.findViewById(R.id.tabGroupBar)
+        private val card: MaterialCardView = v.findViewById(R.id.tabCard)
+        private val ring: View = v.findViewById(R.id.dropRing)
+        private val groupColor: View = v.findViewById(R.id.tabGroupColor)
         private val thumb: ImageView = v.findViewById(R.id.tabThumbnail)
         private val placeholder: ImageView = v.findViewById(R.id.tabPlaceholder)
         private val fav: ImageView = v.findViewById(R.id.tabFavicon)
@@ -1045,8 +1049,8 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             live.isVisible = tab.isLive
             pin.isVisible = tab.pinned
             val g = core.tabs.group(tab.groupId)
-            bar.isVisible = g != null
-            if (g != null) bar.setBackgroundColor(g.color)
+            groupColor.isVisible = g != null
+            if (g != null) groupColor.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(g.color) }
             bindThumb(thumb, placeholder, tab)
             bindFavicon(fav, tab)
             val isCurrent = browser?.currentTabIdOrNull() == tab.id
@@ -1058,7 +1062,9 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             close.isVisible = !selectionMode
             more.isVisible = !selectionMode
             card.isChecked = sel
-            itemView.setOnClickListener { if (selectionMode) toggleSelection(tab) else { browser?.showTab(tab); dismiss() } }
+            // v2.3.0-beta-2: listener on the INNER card - the item root is now a FrameLayout
+            // (drop ring + card) and clicks land on the card child, not the root.
+            card.setOnClickListener { if (selectionMode) toggleSelection(tab) else { browser?.showTab(tab); dismiss() } }
             check.setOnClickListener { toggleSelection(tab) }
             close.setOnClickListener { browser?.closeTab(tab, undo = true) ?: core.tabs.closeTab(tab.id); rebuild() }
             more.setOnClickListener { showTabMenu(it, tab) }

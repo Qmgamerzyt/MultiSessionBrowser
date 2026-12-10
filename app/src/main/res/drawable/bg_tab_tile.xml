@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One quarter of the 2x2 group mosaic: 4dp radius (Chrome dimen 0x7f080c7c). The tile sets
+     clipToOutline so the preview image is clipped to these corners; fill stays transparent so
+     an empty tile shows the mosaic surface behind it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <corners android:radius="@dimen/tab_group_tile_radius" />
+</shape>

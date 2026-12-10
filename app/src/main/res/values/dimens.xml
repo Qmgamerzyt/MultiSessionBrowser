@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2.3.0-beta-2 (Chrome clone): every value copied from the installed Chrome APK
+     (com.android.chrome, layouts 0x7f0e03ce / 0x7f0e03d5, dimens 0x7f080c4e...). -->
+<resources>
+    <dimen name="tab_card_margin">8dp</dimen>
+    <dimen name="tab_card_radius">24dp</dimen>
+    <dimen name="tab_group_body_radius">16dp</dimen>
+    <dimen name="tab_group_tile_radius">4dp</dimen>
+    <dimen name="tab_title_row">40dp</dimen>
+    <dimen name="tab_close_size">48dp</dimen>
+    <dimen name="tab_close_margin">4dp</dimen>
+    <dimen name="tab_more_size">40dp</dimen>
+    <dimen name="tab_thumb_inset">4dp</dimen>
+    <dimen name="tab_thumb_radius_top">20dp</dimen>
+    <dimen name="tab_thumb_radius_bottom">12dp</dimen>
+    <dimen name="tab_group_name_row">40dp</dimen>
+</resources>
