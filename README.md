@@ -138,6 +138,24 @@ Releases follow a **beta train**: while only fixes land, versions increment `2.2
 on the train again: each feature wave ships as `-beta-N` for on-device testing until the next
 stable cut (current wave: `2.3.0-beta-2`).
 
+### 2.3.0-beta-2
+- **Changed — tab cards rebuilt to Chrome's geometry:** 24dp card radius, 8dp cell margin, a 40dp
+  title row (favicon + title + ⋮ menu, with the 48dp close target overlaid top-right) and a
+  thumbnail inset 4dp with 20dp top / 12dp bottom radii; group cards now show their name row *above*
+  the mosaic (16dp radius, 4dp tile insets with 4dp radii).
+- **Changed — responsive grid:** column count follows Chrome's rule — 2 columns under 600dp, 3 from
+  600–799dp, 4 from 800dp — and every cell's height is derived from the column width at Chrome's
+  0.85 aspect ratio, so cards re-aspect exactly on rotation instead of keeping a fixed height.
+- **Changed — Chrome's live-reflow drag:** the grid reflows *while* you drag — neighbours shift
+  under the finger and the release simply keeps wherever the model already moved (the old
+  nearest-card guessing at drop time is gone). Drop targeting uses Chrome's 50%-overlap rule: the
+  card the dragged card actually covers decides between a group join (ring highlight — the covered
+  card shrinks to 0.8 behind a 24dp-radius ring) and a plain reorder.
+- **Changed — drag and swipe feel:** the dragged card sits at 0.8 scale / 0.8 alpha over 218ms like
+  Chrome, a swiping card fades to 0.2 alpha across 144dp of travel with one haptic when it first
+  crosses that distance, and a long-press released *without moving* now opens the tab (Chrome's
+  hold-release); any translation or action suppresses that tap.
+
 ### 2.3.0-beta-1
 - **New — real page previews on tab cards:** each card shows a JPEG of the actual page (captured
   once the page finishes loading, never mid-load), persisted in a bounded 8 MB cache so previews
