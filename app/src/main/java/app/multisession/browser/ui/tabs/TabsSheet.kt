@@ -593,19 +593,21 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
 
     /**
      * v2.3.0-beta-2 (Chrome): live reflow for a GROUP card - it swaps one step with the group card
-     * at [targetPos] (same stepwise maths as moveRowTo) and persists with TabManager.applyGroupOrder.
-     * Replaces beta-1's dropGroupCard() nearest-card guessing: the drop now simply keeps wherever
-     * the model already moved to during the drag.
+     * at [insertAt] (same stepwise maths as moveRowTo: insert-before semantics, rows.size = append)
+     * and persists with TabManager.applyGroupOrder. Replaces beta-1's dropGroupCard() nearest-card
+     * guessing: the drop now simply keeps wherever the model already moved to during the drag.
+     * The caller (onMove) decides the side - the Row.GroupCard target-type check lives there,
+     * keyed on the true target position, because [insertAt] may be one past it.
      */
-    private fun moveGroupRowTo(groupId: String, targetPos: Int): Boolean {
+    private fun moveGroupRowTo(groupId: String, insertAt: Int): Boolean {
         val sid = sessionId ?: return false
-        if (targetPos !in adapter.rows.indices) return false
-        if (adapter.rows[targetPos] !is Row.GroupCard) return false
+        if (insertAt !in 0..adapter.rows.size) return false
         val from = adapter.rows.indexOfFirst { it is Row.GroupCard && it.group.id == groupId }
-        if (from == -1 || targetPos == from) return false
+        if (from == -1) return false
         val copy = adapter.rows.toMutableList()
         val item = copy.removeAt(from)
-        val adj = (if (targetPos > from) targetPos - 1 else targetPos).coerceIn(0, copy.size)
+        val adj = (if (insertAt > from) insertAt - 1 else insertAt).coerceIn(0, copy.size)
+        if (adj == from) return false   // would land exactly where it already is (was: returned true -> dead drag)
         copy.add(adj, item)
         adapter.submit(copy)
         core.tabs.applyGroupOrder(sid, copy.filterIsInstance<Row.GroupCard>().map { it.group.id })
@@ -637,6 +639,27 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val dragged = draggedRow ?: return false
             val targetPos = to.bindingAdapterPosition
             if (targetPos == RecyclerView.NO_POSITION) return false
+            val dragIdx = adapter.rows.indexOfFirst { it.key == dragged.key }
+            if (dragIdx == -1) return false
+            // v2.3.0-beta-2 bugfix (user report): ItemTouchHelper offers the CROSSED card as the
+            // target and moveRowTo/moveGroupRowTo insert BEFORE the given index - so dragging the
+            // left card to the RIGHT of its immediate right neighbour resolved to
+            // insert-at-(from+1), which is a no-op (adj == from) and the neighbour never slid.
+            // Pick the side from the DRAWN card's centre (dragTX/dragTY track the drawn offset,
+            // updated in onChildDraw) against the target's cell: centre above the target's row ->
+            // before; at/below its row and into its cell -> take the target's slot (insert after);
+            // a target earlier in reading order always stays insert-before (that direction
+            // already reflows correctly).
+            val tv = to.itemView
+            val dcx = from.itemView.left + dragTX + from.itemView.width / 2f
+            val dcy = from.itemView.top + dragTY + from.itemView.height / 2f
+            val insertAt = when {
+                targetPos <= dragIdx -> targetPos
+                dcy < tv.top -> targetPos
+                dcy > tv.bottom -> targetPos + 1
+                dcx >= tv.left -> targetPos + 1
+                else -> targetPos
+            }
             val ok = when (dragged) {
                 is Row.Card -> {
                     // Cards never reflow into the group-card block or above a header: those swap
@@ -648,9 +671,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                     // movement flags, so without this check a card could wedge between mosaics
                     // mid-drag and snap back at the next rebuild (drop looks like a no-op).
                     if (adapter.rows.getOrNull(targetPos) !is Row.Card) false
-                    else moveRowTo(dragged.tab.id, targetPos)
+                    else moveRowTo(dragged.tab.id, insertAt)
                 }
-                is Row.GroupCard -> moveGroupRowTo(dragged.group.id, targetPos)
+                is Row.GroupCard ->
+                    // Same target-type rule, keyed on the TRUE target position (insertAt may be
+                    // one past it - e.g. after the last group card, before the OTHER header).
+                    if (adapter.rows.getOrNull(targetPos) !is Row.GroupCard) false
+                    else moveGroupRowTo(dragged.group.id, insertAt)
                 else -> false
             }
             if (ok) dragActed = true

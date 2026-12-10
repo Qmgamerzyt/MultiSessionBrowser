@@ -155,6 +155,11 @@ stable cut (current wave: `2.3.0-beta-2`).
   Chrome, a swiping card fades to 0.2 alpha across 144dp of travel with one haptic when it first
   crosses that distance, and a long-press released *without moving* now opens the tab (Chrome's
   hold-release); any translation or action suppresses that tap.
+- **Fixed — live reflow to the right:** dragging a card to the right of its right-hand neighbour now
+  slides that neighbour left (the reflow insert was a no-op for the immediately-following card, so
+  only the other directions moved). The dragged card now also lands exactly where its centre
+  points: it takes the crossed card's slot instead of stopping one cell short, and an adjacent pair
+  of group cards swaps again.
 
 ### 2.3.0-beta-1
 - **New — real page previews on tab cards:** each card shows a JPEG of the actual page (captured
