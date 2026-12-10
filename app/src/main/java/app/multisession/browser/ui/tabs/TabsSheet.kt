@@ -4,9 +4,11 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Parcelable
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -20,7 +22,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -43,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.max
 
 /** Name + colour dialog for tab groups. */
 object GroupEditDialog {
@@ -396,83 +398,92 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private var groupTargetId: String? = null
     /** v2.3.0-beta-1: the group card the dragged card covers while dragging an ungrouped/foreign card (join target). */
     private var groupTarget: TabGroup? = null
-    private var groupTargetView: View? = null
+    /** v2.3.0-beta-2 (Chrome l.a state 4): the item whose drop ring is currently revealed. */
+    private var ringShown: View? = null
     /** A rebuild/tab refresh arrived while a drag ran; consumed right after the drop dispatch. */
     private var dragPendingRebuild = false
     private val swipePaint = Paint().apply { color = 0x33E53935 }   // translucent red behind a swiping card
+    /** v2.3.0-beta-2 (Chrome k.n): the 144dp swipe fade gives exactly one haptic per gesture. */
+    private var swipeHapticked = false
 
     /**
-     * v2.1.10 (A9): clears both drop highlights. The card stroke is restored through refreshTab -
-     * a plain `strokeWidth = 0` would also erase the current-tab stroke that bind() applies.
+     * v2.3.0-beta-2: clears the drop highlight (ring + inner scale). The beta-1/2/3 version also
+     * restored the card stroke that setCardTarget used to overwrite - the ring never touches
+     * strokes, so there is nothing to restore and no mid-drag notifyItemChanged either.
      */
     private fun clearDropTarget() {
-        val prevId = groupTargetId
-        groupTargetView?.alpha = 1f
-        groupTargetView = null
         groupTarget = null
         groupTargetId = null
-        if (prevId != null) core.tabs.get(prevId)?.let { adapter.refreshTab(it) }
+        // Guard: updateDropTarget calls this on every frame with no target - without the null
+        // check the scale-back animation would restart 60 times a second.
+        ringShown?.let { r ->
+            r.findViewById<View>(R.id.dropRing)?.isVisible = false
+            (r.findViewById<View>(R.id.tabCard) ?: r.findViewById<View>(R.id.gcCard))
+                ?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(218L)?.start()
+        }
+        ringShown = null
     }
 
-    private fun setCardTarget(card: MaterialCardView?, id: String) {
-        if (id == groupTargetId) return
+    /** Chrome (l.a state 4): reveal the ring behind the target, shrink its inner content to 0.8 (218ms). */
+    private fun ringTarget(v: View?) {
+        if (v === ringShown) return
         clearDropTarget()
-        groupTargetId = id
-        card?.strokeColor = ContextCompat.getColor(requireContext(), R.color.brand_primary)
-        card?.strokeWidth = (4 * resources.displayMetrics.density).toInt()   // v2.3.0-beta-2: 4dp = clearly not the 2dp active-tab stroke
-    }
-
-    private fun setGroupTarget(view: View, group: TabGroup) {
-        if (group === groupTarget) return
-        clearDropTarget()
-        groupTarget = group
-        groupTargetView = view
-        view.alpha = 0.55f
+        if (v == null) return
+        ringShown = v
+        v.findViewById<View>(R.id.dropRing)?.isVisible = true
+        (v.findViewById<View>(R.id.tabCard) ?: v.findViewById<View>(R.id.gcCard))
+            ?.animate()?.scaleX(0.8f)?.scaleY(0.8f)?.setDuration(218L)?.start()
     }
 
     /**
-     * v2.3.0-beta-3: centre-point targeting (Chrome parity). The card under the dragged card's
-     * drawn CENTRE decides - a tab there = group-ready, a mosaic there = join-ready, a gap or
-     * header = no target so the drop reorders. The old overlap-area contest let the 2x2 mosaic
-     * win every time (four cells of area), which hijacked ordinary rearranges into group joins:
-     * "wherever I take the tab it groups". Centre containment is size-independent, so a 1-cell
-     * tab and a 4-cell mosaic compete only on where the user actually aims.
+     * Chrome k(): first child in layout order whose intersection with the dragged card's drawn
+     * rect exceeds 50% of that child's OWN area. Integer maths (`area * 2 > own`) so a card
+     * exactly half covered never passes on rounding. dragTX/dragTY are ItemTouchHelper's
+     * translation = drawn offset from the CURRENT layout slot, so this stays correct after a
+     * live reflow moves the slot (ItemTouchHelper keeps mSelectedStart fixed at select()).
+     */
+    private fun overlapTarget(dragged: View): View? {
+        val d = Rect(dragged.left + dragTX, dragged.top + dragTY, dragged.right + dragTX, dragged.bottom + dragTY)
+        for (i in 0 until recycler.childCount) {
+            val c = recycler.getChildAt(i) ?: continue
+            if (c === dragged) continue
+            val r = Rect(c.left, c.top, c.right, c.bottom)
+            if (!r.intersect(d)) continue
+            val area = r.width().toLong() * r.height()
+            val own = c.width().toLong() * c.height()
+            if (area * 2 > own) return c
+        }
+        return null
+    }
+
+    /**
+     * v2.3.0-beta-2 (Chrome k()): 50%-overlap targeting replaces beta-3's centre-point rule -
+     * the card the dragged card actually COVERS decides (tab = group-ready, mosaic = join-ready,
+     * header/gap/short overlap = no target so the drop keeps the reflowed position).
+     * Group ids are assigned AFTER ringTarget returns: ringTarget clears them first (pre-flight
+     * ruling in the SDD ledger - assigning before would null the drop).
      */
     private fun updateDropTarget() {
         val draggedVh = dragHolder ?: return
         val src = draggedRow
         if (src == null) { clearDropTarget(); return }
-        val own = draggedVh.itemView
-        val cx = own.left + own.width / 2f + dragTX
-        val cy = own.top + own.height / 2f + dragTY
-        for (i in 0 until recycler.childCount) {
-            val c = recycler.getChildAt(i) ?: continue
-            if (c === own) continue
-            if (cx < c.left || cx > c.right || cy < c.top || cy > c.bottom) continue
-            val vh = recycler.getChildViewHolder(c)
-            if (vh !is CardVH && vh !is GroupCardVH) continue
-            val pos = vh.bindingAdapterPosition
-            val row = if (pos == RecyclerView.NO_POSITION) null else adapter.rows.getOrNull(pos)
-            if (row == null) continue
-            // Cards never overlap in the grid, so the first centre hit is the only hit.
-            when {
-                row is Row.Card && src is Row.Card -> {
-                    val target = row.tab
-                    val differentGroup = target.groupId == null || target.groupId != src.tab.groupId
-                    if (target.id != src.tab.id && !target.pinned && !src.tab.pinned && differentGroup)
-                        setCardTarget(c as? MaterialCardView, target.id)
-                    else clearDropTarget()
-                }
-                row is Row.GroupCard && src is Row.Card -> {
-                    val group = row.group
-                    if (!src.tab.pinned && group.id != src.tab.groupId) setGroupTarget(c, group)
-                    else clearDropTarget()
-                }
-                else -> clearDropTarget()
+        val hit = overlapTarget(draggedVh.itemView) ?: return clearDropTarget()
+        val vh = recycler.getChildViewHolder(hit)
+        val pos = vh.bindingAdapterPosition
+        val row = if (pos == RecyclerView.NO_POSITION) null else adapter.rows.getOrNull(pos)
+        when {
+            row is Row.Card && src is Row.Card -> {
+                val t = row.tab
+                val groupable = t.id != src.tab.id && !t.pinned && !src.tab.pinned &&
+                    (t.groupId == null || t.groupId != src.tab.groupId)
+                if (groupable) { ringTarget(hit); groupTargetId = t.id } else clearDropTarget()
             }
-            return
+            row is Row.GroupCard && src is Row.Card && !src.tab.pinned && row.group.id != src.tab.groupId -> {
+                ringTarget(hit)
+                groupTarget = row.group
+            }
+            else -> clearDropTarget()
         }
-        clearDropTarget()
     }
 
     /**
@@ -501,7 +512,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private fun abortStaleDrag() {
         val vh = dragHolder
         dragHolder = null; draggedRow = null
-        vh?.itemView?.let { it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
+        vh?.itemView?.let { it.animate().cancel(); it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
         clearDropTarget()
         if (dragPendingRebuild) { dragPendingRebuild = false; rebuild() }
     }
@@ -652,11 +663,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val tx = own.translationX
             val ty = own.translationY
             super.clearView(rv, vh)
+            vh.itemView.animate().cancel()
             vh.itemView.alpha = 1f; vh.itemView.scaleX = 1f; vh.itemView.scaleY = 1f
             val active = dragHolder ?: return   // swipe recovery / idle clear: no drop to dispatch
             if (vh !== active) {
                 // Another row's recovery while our drag runs (or the dragged holder was recreated):
                 // always un-stick the holder we styled; only proceed for the dragged row itself.
+                active.itemView.animate().cancel()
                 active.itemView.alpha = 1f; active.itemView.scaleX = 1f; active.itemView.scaleY = 1f
                 val rp = vh.bindingAdapterPosition
                 val rrow = if (rp == RecyclerView.NO_POSITION) null else adapter.rows.getOrNull(rp)
@@ -693,11 +706,23 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                 dragHolder = vh
                 draggedRow = vh?.let { adapter.rows.getOrNull(it.bindingAdapterPosition) }
                 dragTX = 0f; dragTY = 0f
+                swipeHapticked = false
                 clearDropTarget()
-                vh?.itemView?.apply { alpha = 0.9f; scaleX = 1.04f; scaleY = 1.04f }
+                // Chrome (l.a state 2): the dragged card sits at 0.8 scale / 0.8 alpha, 218ms.
+                vh?.itemView?.let { v ->
+                    v.animate().cancel()
+                    v.animate().alpha(0.8f).scaleX(0.8f).scaleY(0.8f).setDuration(218L).start()
+                }
+            } else if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE) {
+                swipeHapticked = false
             } else if (vh == null) {
                 // Runs right before clearView: a visual net only (state must survive for dispatch).
-                dragHolder?.itemView?.let { it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
+                // Snap instead of animating back: a pending animator could land on a holder that
+                // was already rebound to another tab (recycled mid-gesture).
+                dragHolder?.itemView?.let { v ->
+                    v.animate().cancel()
+                    v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f
+                }
             }
         }
         override fun onChildDraw(c: Canvas, rv: RecyclerView, vh: RecyclerView.ViewHolder, dX: Float, dY: Float, actionState: Int, isCurrentlyActive: Boolean) {
@@ -708,6 +733,13 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             }
             if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && dX != 0f) {
                 c.drawRect(0f, vh.itemView.top.toFloat(), rv.width.toFloat(), vh.itemView.bottom.toFloat(), swipePaint)
+                // Chrome k.n: fade to alpha 0.2 over 144dp of travel, one haptic when first crossed.
+                val fade = 144 * resources.displayMetrics.density
+                vh.itemView.alpha = max(0.2f, 1f - (abs(dX) * 0.8f) / fade)
+                if (abs(dX) >= fade && !swipeHapticked) {
+                    vh.itemView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    swipeHapticked = true
+                }
             }
             super.onChildDraw(c, rv, vh, dX, dY, actionState, isCurrentlyActive)
         }
