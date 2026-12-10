@@ -402,6 +402,8 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private var groupTarget: TabGroup? = null
     /** v2.3.0-beta-2 (Chrome l.a state 4): the item whose drop ring is currently revealed. */
     private var ringShown: View? = null
+    /** Row key of the ring target - bind() uses it to keep ring/shrink only on the right row. */
+    private var ringShownKey: String? = null
     /** A rebuild/tab refresh arrived while a drag ran; consumed right after the drop dispatch. */
     private var dragPendingRebuild = false
     private val swipePaint = Paint().apply { color = 0x33E53935 }   // translucent red behind a swiping card
@@ -424,14 +426,30 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                 ?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(218L)?.start()
         }
         ringShown = null
+        ringShownKey = null
     }
 
-    /** Chrome (l.a state 4): reveal the ring behind the target, shrink its inner content to 0.8 (218ms). */
-    private fun ringTarget(v: View?) {
-        if (v === ringShown) return
+    /**
+     * Chrome (l.a state 4): reveal the ring behind the target, shrink its inner content to 0.8 (218ms).
+     * [key] is the target row's key: a reflow rebinds every visible row, so bind() may have reset
+     * the visuals (or the row may have moved to another holder) - the same-view fast path re-asserts
+     * instead of silently keeping a ring that is no longer drawn.
+     */
+    private fun ringTarget(v: View?, key: String?) {
+        if (v != null && v === ringShown && ringShownKey == key) {
+            val ring = v.findViewById<View>(R.id.dropRing)
+            if (ring?.isVisible != true) {
+                ring.isVisible = true
+                (v.findViewById<View>(R.id.tabCard) ?: v.findViewById<View>(R.id.gcCard))?.let {
+                    it.animate().cancel(); it.scaleX = 0.8f; it.scaleY = 0.8f
+                }
+            }
+            return
+        }
         clearDropTarget()
         if (v == null) return
         ringShown = v
+        ringShownKey = key
         v.findViewById<View>(R.id.dropRing)?.isVisible = true
         (v.findViewById<View>(R.id.tabCard) ?: v.findViewById<View>(R.id.gcCard))
             ?.animate()?.scaleX(0.8f)?.scaleY(0.8f)?.setDuration(218L)?.start()
@@ -475,16 +493,22 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         val hit = overlapTarget(draggedVh.itemView) ?: return clearDropTarget()
         val vh = recycler.getChildViewHolder(hit)
         val pos = vh.bindingAdapterPosition
-        val row = if (pos == RecyclerView.NO_POSITION) null else adapter.rows.getOrNull(pos)
+        // Mid-reflow window: moveRowTo's submit() -> notifyDataSetChanged() flags EVERY holder
+        // INVALID, so positions read NO_POSITION until the next layout pass. Keep the target from
+        // the previous frame instead of clearing - clearing here would silently drop the group join
+        // the instant a reflow under the finger invalidated positions (the reorder already
+        // committed in onMove, which is why only the join was ever lost).
+        if (pos == RecyclerView.NO_POSITION) return
+        val row = adapter.rows.getOrNull(pos) ?: return clearDropTarget()
         when {
             row is Row.Card && src is Row.Card -> {
                 val t = row.tab
                 val groupable = t.id != src.tab.id && !t.pinned && !src.tab.pinned &&
                     (t.groupId == null || t.groupId != src.tab.groupId)
-                if (groupable) { ringTarget(hit); groupTargetId = t.id } else clearDropTarget()
+                if (groupable) { ringTarget(hit, row.key); groupTargetId = t.id } else clearDropTarget()
             }
             row is Row.GroupCard && src is Row.Card && !src.tab.pinned && row.group.id != src.tab.groupId -> {
-                ringTarget(hit)
+                ringTarget(hit, row.key)
                 groupTarget = row.group
             }
             else -> clearDropTarget()
@@ -614,7 +638,18 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val targetPos = to.bindingAdapterPosition
             if (targetPos == RecyclerView.NO_POSITION) return false
             val ok = when (dragged) {
-                is Row.Card -> moveRowTo(dragged.tab.id, targetPos)
+                is Row.Card -> {
+                    // Cards never reflow into the group-card block or above a header: those swap
+                    // targets are not Row.Card, so the join ring (group cards) or moveRowTo's
+                    // section rules (pinned/headers) handle them instead. This is the real
+                    // enforcement of "no landing in the group-card region" - sectionAt() can never
+                    // return Section.GROUP because rebuild() emits no GROUP header (the guard in
+                    // moveRowTo is dead code), and ItemTouchHelper does not filter drop targets by
+                    // movement flags, so without this check a card could wedge between mosaics
+                    // mid-drag and snap back at the next rebuild (drop looks like a no-op).
+                    if (adapter.rows.getOrNull(targetPos) !is Row.Card) false
+                    else moveRowTo(dragged.tab.id, targetPos)
+                }
                 is Row.GroupCard -> moveGroupRowTo(dragged.group.id, targetPos)
                 else -> false
             }
@@ -1009,6 +1044,14 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         private val menu: View = v.findViewById(R.id.gcMore)
 
         fun bind(g: TabGroup) {
+            // v2.3.0-beta-2 (review fix): same ring/shape hygiene as CardVH.bind - keep the drop
+            // ring and 0.8 shrink only while THIS row is the live target.
+            val targeted = ringShownKey == Row.GroupCard(g).key
+            if (targeted) ringShown = itemView
+            else if (ringShown === itemView) { ringShown = null; ringShownKey = null }
+            ring.isVisible = targeted
+            card.scaleX = if (targeted) 0.8f else 1f
+            card.scaleY = if (targeted) 0.8f else 1f
             val members = core.tabs.tabsInGroup(g.id).filter { !it.pinned }
             name.text = g.name
             dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(g.color) }
@@ -1113,6 +1156,15 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         private val strokePx = (2 * v.resources.displayMetrics.density).toInt()
 
         fun bind(tab: Tab) {
+            // v2.3.0-beta-2 (review fix): a reflow rebinds every visible row - a recycled holder
+            // must not keep another row's drop ring / 0.8 shrink, and the target row must keep
+            // them even when it moved to a different holder.
+            val targeted = ringShownKey == Row.Card(tab).key
+            if (targeted) ringShown = itemView
+            else if (ringShown === itemView) { ringShown = null; ringShownKey = null }
+            ring.isVisible = targeted
+            card.scaleX = if (targeted) 0.8f else 1f
+            card.scaleY = if (targeted) 0.8f else 1f
             title.text = tab.displayTitle(itemView.context)
             live.isVisible = tab.isLive
             pin.isVisible = tab.pinned
