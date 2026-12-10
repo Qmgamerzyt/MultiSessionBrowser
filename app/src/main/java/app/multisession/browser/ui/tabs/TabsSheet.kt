@@ -14,7 +14,6 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewConfiguration
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
@@ -394,7 +393,10 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private var draggedRow: Row? = null
     private var dragTX = 0f
     private var dragTY = 0f
-    private val touchSlop by lazy { ViewConfiguration.get(requireContext()).scaledTouchSlop }
+    /** Chrome k.m() `s`: the card ever translated during this drag (any dX/dY at all). */
+    private var dragMoved = false
+    /** Chrome k.m() `r`: a reorder/group/swipe fired during this drag. */
+    private var dragActed = false
     private var groupTargetId: String? = null
     /** v2.3.0-beta-1: the group card the dragged card covers while dragging an ungrouped/foreign card (join target). */
     private var groupTarget: TabGroup? = null
@@ -515,6 +517,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
     private fun abortStaleDrag() {
         val vh = dragHolder
         dragHolder = null; draggedRow = null
+        dragMoved = false; dragActed = false
         vh?.itemView?.let { it.animate().cancel(); it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
         clearDropTarget()
         if (dragPendingRebuild) { dragPendingRebuild = false; rebuild() }
@@ -564,71 +567,25 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         return true
     }
 
-    /** No grouping target under the card: insert at the nearest laid-out card, on its nearer edge (gap/below drop). */
-    private fun dropCardReorder(draggedId: String, x: Float, y: Float, exclude: View) {
-        var best: View? = null
-        var bestDist = Float.MAX_VALUE
-        for (i in 0 until recycler.childCount) {
-            val c = recycler.getChildAt(i) ?: continue
-            if (c === exclude) continue
-            if (recycler.getChildViewHolder(c) !is CardVH) continue
-            val p = recycler.getChildViewHolder(c).bindingAdapterPosition
-            if (p == RecyclerView.NO_POSITION || p !in adapter.rows.indices || !(adapter.rows[p] is Row.Card)) continue
-            val dx = maxOf(c.left - x, x - c.right, 0f)
-            val dy = maxOf(c.top - y, y - c.bottom, 0f)
-            val d2 = dx * dx + dy * dy
-            if (d2 < bestDist) { bestDist = d2; best = c }
-        }
-        val target = best ?: return
-        val pos = recycler.getChildViewHolder(target).bindingAdapterPosition
-        if (pos == RecyclerView.NO_POSITION) return
-        val after = x > (target.left + target.right) / 2f || y > (target.top + target.bottom) / 2f
-        moveRowTo(draggedId, if (after) pos + 1 else pos)
-    }
-
-    /** v2.3.0-beta-1: dropping a card on a group card = join it (dispatched from clearView via groupTarget). */
-
     /**
-     * v2.1.10: a GROUP header drags its block (header + its visible cards) to a new spot among the
-     * groups - before the nearest group header whose upper half the finger is in, or right after
-     * that header's block below its center. The move is clamped to the GROUP region (never above
-     * the first group header, never below the OTHER header) and a drop on its own span is a no-op.
-     * Only the model order changes: TabManager.applyGroupOrder notifies, rebuild() re-renders.
+     * v2.3.0-beta-2 (Chrome): live reflow for a GROUP card - it swaps one step with the group card
+     * at [targetPos] (same stepwise maths as moveRowTo) and persists with TabManager.applyGroupOrder.
+     * Replaces beta-1's dropGroupCard() nearest-card guessing: the drop now simply keeps wherever
+     * the model already moved to during the drag.
      */
-    /**
-     * v2.3.0-beta-1: a group card drags as ONE row (no member block): it snaps before/after the
-     * nearest group card, clamped to the group-card region, and the new group order is persisted
-     * with TabManager.applyGroupOrder.
-     */
-    private fun dropGroupCard(fromPos: Int, x: Float, y: Float) {
-        val sid = sessionId ?: return
-        if (adapter.rows.getOrNull(fromPos) !is Row.GroupCard) return
-        var best: RecyclerView.ViewHolder? = null
-        var bestDist = Float.MAX_VALUE
-        for (i in 0 until recycler.childCount) {
-            val c = recycler.getChildAt(i) ?: continue
-            val h = recycler.getChildViewHolder(c) as? GroupCardVH ?: continue
-            val p = h.bindingAdapterPosition
-            if (p == RecyclerView.NO_POSITION || p == fromPos) continue
-            if (adapter.rows.getOrNull(p) !is Row.GroupCard) continue
-            val dx = maxOf(c.left - x, x - c.right, 0f)
-            val dy = maxOf(c.top - y, y - c.bottom, 0f)
-            val d2 = dx * dx + dy * dy
-            if (d2 < bestDist) { bestDist = d2; best = h }
-        }
-        val snap = best ?: return
-        val snapPos = snap.bindingAdapterPosition
-        val to = if (y < (snap.itemView.top + snap.itemView.bottom) / 2f) snapPos else snapPos + 1
-        val first = adapter.rows.indexOfFirst { it is Row.GroupCard }
-        val end = adapter.rows.indexOfLast { it is Row.GroupCard } + 1   // one past the last card
-        val clamped = to.coerceIn(first, end)
-        if (clamped == fromPos || clamped == fromPos + 1) return          // own slot = no-op
+    private fun moveGroupRowTo(groupId: String, targetPos: Int): Boolean {
+        val sid = sessionId ?: return false
+        if (targetPos !in adapter.rows.indices) return false
+        if (adapter.rows[targetPos] !is Row.GroupCard) return false
+        val from = adapter.rows.indexOfFirst { it is Row.GroupCard && it.group.id == groupId }
+        if (from == -1 || targetPos == from) return false
         val copy = adapter.rows.toMutableList()
-        val item = copy.removeAt(fromPos)
-        val adj = (if (clamped > fromPos) clamped - 1 else clamped).coerceIn(first, end - 1)
+        val item = copy.removeAt(from)
+        val adj = (if (targetPos > from) targetPos - 1 else targetPos).coerceIn(0, copy.size)
         copy.add(adj, item)
-        val ids = copy.filterIsInstance<Row.GroupCard>().map { it.group.id }
-        core.tabs.applyGroupOrder(sid, ids)
+        adapter.submit(copy)
+        core.tabs.applyGroupOrder(sid, copy.filterIsInstance<Row.GroupCard>().map { it.group.id })
+        return true
     }
 
     private val touchHelper = ItemTouchHelper(object : ItemTouchHelper.Callback() {
@@ -645,11 +602,28 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         }
         override fun isLongPressDragEnabled() = !selectionMode
         override fun isItemViewSwipeEnabled() = !selectionMode
-        // v2.1.10 (Chrome-style): the grid never reflows mid-drag - the dragged view just follows the
-        // drag, and clearView decides group vs reorder from where the card was released.
-        override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) = false
+        // v2.3.0-beta-2 (Chrome): LIVE REFLOW - onMove mutates the model, neighbours shift under
+        // the finger, and clearView has no reorder left to dispatch. commitOrder() runs INSIDE
+        // moveRowTo (no second persist here). A refused move (pinned boundary, section rule, own
+        // slot) returns false and ItemTouchHelper stops swapping for that target - no jitter: its
+        // 50%-of-slot move threshold resets as soon as the layout slot catches up to the finger.
+        // commitOrder -> onTabsChanged -> rebuild() is safe because rebuild() defers to
+        // dragPendingRebuild while dragHolder != null (see rebuild()).
+        override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
+            val dragged = draggedRow ?: return false
+            val targetPos = to.bindingAdapterPosition
+            if (targetPos == RecyclerView.NO_POSITION) return false
+            val ok = when (dragged) {
+                is Row.Card -> moveRowTo(dragged.tab.id, targetPos)
+                is Row.GroupCard -> moveGroupRowTo(dragged.group.id, targetPos)
+                else -> false
+            }
+            if (ok) dragActed = true
+            return ok
+        }
         override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
             val card = adapter.rows.getOrNull(vh.bindingAdapterPosition) as? Row.Card
+            dragActed = true   // Chrome k.m() `r`: a swipe is an action, never a tap
             clearDropTarget(); dragHolder = null; draggedRow = null
             // v2.1.7 (issue O): a swipe closes the tab immediately and offers Undo - no dialog, the
             // gesture itself is the confirmation (Chrome/Firefox Android behave the same).
@@ -660,11 +634,6 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             rebuild()
         }
         override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
-            // v2.3.0-beta-2: snapshot the drawn offset BEFORE super zeroes the translation - the
-            // drop decision follows the card's visual position, not the hidden thumb point.
-            val own = vh.itemView
-            val tx = own.translationX
-            val ty = own.translationY
             super.clearView(rv, vh)
             vh.itemView.animate().cancel()
             vh.itemView.alpha = 1f; vh.itemView.scaleX = 1f; vh.itemView.scaleY = 1f
@@ -683,23 +652,26 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val row = draggedRow
             val targetId = groupTargetId
             val targetGroup = groupTarget
+            val moved = dragMoved      // Chrome k.m() `s`
+            val acted = dragActed      // Chrome k.m() `r`
             clearDropTarget(); dragHolder = null; draggedRow = null; dragTX = 0f; dragTY = 0f
-            // Drawn centre of the card = layout centre + the offset super just cleared.
-            val cx = own.left + own.width / 2f + tx
-            val cy = own.top + own.height / 2f + ty
-            val moved = abs(tx) >= touchSlop || abs(ty) >= touchSlop
-            // Released with the centre still over the card's own slot = long-press without moving:
-            // no drop, no neighbour shift (the target branches above always win when a target lit up).
-            val centerInOwn = cx >= own.left && cx <= own.right && cy >= own.top && cy <= own.bottom
+            dragMoved = false; dragActed = false
+            // v2.3.0-beta-2 (Chrome): live reflow already committed the position during the drag
+            // (onMove), so there is NO reorder dispatch left here - only a group join, or the
+            // hold-release tap. Any translation sets `moved` and any action sets `acted`, so a
+            // failed rearrange (drag into the pinned boundary, past the last row) can never open
+            // a tab: those all translated before the release.
             when {
                 row is Row.Card && targetId != null && targetId != row.tab.id -> groupByDrag(row.tab.id, targetId)
-                row is Row.Card && targetGroup != null -> {   // v2.3.0-beta-1: join the group card the card covers
+                row is Row.Card && targetGroup != null -> {   // join the group card the card covers
                     core.tabs.setTabGroup(row.tab.id, targetGroup.id)
                     rebuild()
                     browser?.snack(getString(R.string.group_created))
                 }
-                row is Row.Card && moved && !centerInOwn -> dropCardReorder(row.tab.id, cx, cy, own)
-                row is Row.GroupCard && moved && !centerInOwn -> dropGroupCard(adapter.rows.indexOf(row), cx, cy)
+                row is Row.Card && !moved && !acted -> {      // Chrome k.m(): hold-release opens the tab
+                    browser?.showTab(row.tab)
+                    dismiss()
+                }
             }
             if (dragPendingRebuild) { dragPendingRebuild = false; rebuild() }
         }
@@ -709,6 +681,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
                 dragHolder = vh
                 draggedRow = vh?.let { adapter.rows.getOrNull(it.bindingAdapterPosition) }
                 dragTX = 0f; dragTY = 0f
+                dragMoved = false; dragActed = false
                 swipeHapticked = false
                 clearDropTarget()
                 // Chrome (l.a state 2): the dragged card sits at 0.8 scale / 0.8 alpha, 218ms.
@@ -729,10 +702,15 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             }
         }
         override fun onChildDraw(c: Canvas, rv: RecyclerView, vh: RecyclerView.ViewHolder, dX: Float, dY: Float, actionState: Int, isCurrentlyActive: Boolean) {
-            // v2.3.0-beta-2: track the dragged card's drawn offset for updateDropTarget (touch events
-            // can lag a frame behind the draw; clearView re-snapshots the exact values for the drop).
+            // v2.3.0-beta-2: track the dragged card's drawn offset for updateDropTarget (touch
+            // events can lag a frame behind the draw; clearView reads the flags, not the offset).
             if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && vh === dragHolder) {
                 dragTX = dX; dragTY = dY
+                // Chrome k.m() `s`: ANY translation suppresses the hold-release tap. dX/dY are the
+                // drawn offset from the CURRENT layout slot (mSelectedStart is fixed at select()),
+                // so a live reflow can also make them non-zero - but a reflow only ever happens
+                // after the gesture translated, so a pure hold-release still sees dragMoved == false.
+                if (dX != 0f || dY != 0f) dragMoved = true
             }
             if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && dX != 0f) {
                 c.drawRect(0f, vh.itemView.top.toFloat(), rv.width.toFloat(), vh.itemView.bottom.toFloat(), swipePaint)
