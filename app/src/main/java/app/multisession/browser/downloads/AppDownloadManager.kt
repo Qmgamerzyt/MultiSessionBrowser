@@ -135,6 +135,23 @@ class AppDownloadManager(private val core: BrowserCore) {
         return d
     }
 
+    /**
+     * Enqueues a download for a URL the user asked for outside any page (in-app update APK).
+     * Progress/notify/pause/resume ride the normal pipeline; the entry lands in Downloads
+     * where APKs go through the confirm -> system-installer flow.
+     */
+    fun enqueue(url: String, fileName: String, mimeType: String, sourcePage: String? = null): DownloadEntity {
+        val now = System.currentTimeMillis()
+        val d = DownloadEntity(
+            id = UUID.randomUUID().toString(), sessionId = null, url = url, sourcePage = sourcePage,
+            fileName = fileName, mimeType = mimeType, totalBytes = -1L, downloadedBytes = 0,
+            status = DownloadStatus.PENDING, contentUri = null, filePath = null, error = null, createdAt = now, updatedAt = now,
+        )
+        publish(d)
+        fetch(d, 0)
+        return d
+    }
+
     fun pause(id: String) {
         val d = get(id) ?: return
         if (!DownloadStatus.isActive(d.status)) return
