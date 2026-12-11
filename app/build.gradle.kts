@@ -28,8 +28,8 @@ android {
         applicationId = "app.multisession.browser"
         minSdk = 28                 // Android 9 (Pie). GeckoView >= 144 itself needs 26.
         targetSdk = 35
-        versionCode = 42
-        versionName = "2.3.0-beta-2"
+        versionCode = 43
+        versionName = "2.3.0-stable"
         vectorDrawables.useSupportLibrary = true
     }
 
