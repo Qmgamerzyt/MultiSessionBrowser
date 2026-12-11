@@ -5,6 +5,10 @@ import android.content.SharedPreferences
 import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.PreferenceManager
+import app.multisession.browser.update.StableRelease
+
+/** Snapshot of the last successful update check, written by `update.UpdateChecker`. */
+data class UpdateCache(val checkedAt: Long, val forVersion: String, val release: StableRelease)
 
 /**
  * Single access point for app configuration (backed by the default SharedPreferences,
@@ -32,6 +36,12 @@ object Prefs {
     const val KEY_IDLE_HIBERNATE = "idle_hibernate_minutes"
     /** Web console messages -> logcat (site diagnostics; always on in debug builds). */
     const val KEY_CONSOLE_LOG = "console_log"
+    /** In-app update check: last successful GitHub `releases/latest` fetch (valid 24h + the versionName it ran for). */
+    const val KEY_UPDATE_CHECKED_AT = "update_checked_at"
+    const val KEY_UPDATE_FOR_VERSION = "update_for_version"
+    const val KEY_UPDATE_LATEST_TAG = "update_latest_tag"
+    const val KEY_UPDATE_APK_URL = "update_apk_url"
+    const val KEY_UPDATE_APK_NAME = "update_apk_name"
 
     private const val DDG = "https://duckduckgo.com/?q=%s"
 
@@ -86,6 +96,32 @@ object Prefs {
     var activeSessionId: String?
         get() = sp.getString(KEY_ACTIVE_SESSION, null)
         set(value) = sp.edit().putString(KEY_ACTIVE_SESSION, value).apply()
+
+    /** Last successful update check; `UpdateChecker` treats it as fresh for 24h and only for the versionName it ran under. */
+    var updateCache: UpdateCache?
+        get() {
+            val at = sp.getLong(KEY_UPDATE_CHECKED_AT, 0L)
+            if (at == 0L) return null
+            val forVersion = sp.getString(KEY_UPDATE_FOR_VERSION, null) ?: return null
+            val tag = sp.getString(KEY_UPDATE_LATEST_TAG, null) ?: return null
+            val url = sp.getString(KEY_UPDATE_APK_URL, null) ?: return null
+            val name = sp.getString(KEY_UPDATE_APK_NAME, null) ?: return null
+            return UpdateCache(at, forVersion, StableRelease(tag, url, name))
+        }
+        set(value) {
+            val e = sp.edit()
+            if (value == null) {
+                e.remove(KEY_UPDATE_CHECKED_AT).remove(KEY_UPDATE_FOR_VERSION)
+                    .remove(KEY_UPDATE_LATEST_TAG).remove(KEY_UPDATE_APK_URL).remove(KEY_UPDATE_APK_NAME)
+            } else {
+                e.putLong(KEY_UPDATE_CHECKED_AT, value.checkedAt)
+                    .putString(KEY_UPDATE_FOR_VERSION, value.forVersion)
+                    .putString(KEY_UPDATE_LATEST_TAG, value.release.version)
+                    .putString(KEY_UPDATE_APK_URL, value.release.apkUrl)
+                    .putString(KEY_UPDATE_APK_NAME, value.release.apkName)
+            }
+            e.apply()
+        }
 
     fun nightMode(): Int = when (sp.getString(KEY_THEME, "system")) {
         "light" -> AppCompatDelegate.MODE_NIGHT_NO
