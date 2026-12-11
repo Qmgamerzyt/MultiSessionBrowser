@@ -240,4 +240,16 @@
     <string name="editor_find">Find in file</string>
     <string name="editor_op_failed">Could not update the project</string>
     <string name="edit_project">Edit project</string>
+    <!-- v2.3.0-stable: in-app stable update check -->
+    <string name="pref_check_update">Check for update</string>
+    <string name="pref_check_update_summary">Checks GitHub for a newer stable release</string>
+    <string name="upd_checking">Checking for updates…</string>
+    <string name="upd_update_title">Update available</string>
+    <string name="upd_update_msg">%1$s is available (you have %2$s).</string>
+    <string name="upd_latest_msg">"You're on the latest version (%1$s)."</string>
+    <string name="upd_failed">"Couldn't check for updates."</string>
+    <string name="upd_update">Update</string>
+    <string name="upd_later">Later</string>
+    <string name="upd_ok">OK</string>
+    <string name="upd_download_started">Download started — open Downloads to install</string>
 </resources>

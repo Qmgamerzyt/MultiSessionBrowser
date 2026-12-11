@@ -130,5 +130,6 @@
             android:title="Web console to logcat"
             android:summary="Routes page console messages (JS errors, CSP violations, unhandled exceptions) to logcat while browsing. Always on in debug builds; small cost on message-heavy pages." />
     </PreferenceCategory>
+    <Preference android:key="check_update" android:title="@string/pref_check_update" android:summary="@string/pref_check_update_summary" />
     <Preference android:key="about" android:title="@string/pref_about" />
 </PreferenceScreen>

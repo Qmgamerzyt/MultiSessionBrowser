@@ -1,8 +1,10 @@
 package app.multisession.browser.ui.settings
 
+import android.Manifest
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.lifecycleScope
@@ -10,12 +12,19 @@ import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import app.multisession.browser.BrowserApp
+import app.multisession.browser.BuildConfig
 import app.multisession.browser.R
 import app.multisession.browser.core.Prefs
+import app.multisession.browser.downloads.DownloadTypes
+import app.multisession.browser.ui.downloads.DownloadsActivity
+import app.multisession.browser.update.StableRelease
+import app.multisession.browser.update.UpdateChecker
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,6 +47,18 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
 
     private val core get() = BrowserApp.core()
 
+    /** v2.3.0-stable: update APKs land in public Downloads; Android 9 needs the legacy write grant first. */
+    private var pendingUpdate: StableRelease? = null
+    private val updatePermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val info = pendingUpdate
+        pendingUpdate = null
+        when {
+            info == null -> {}
+            granted -> launchUpdateDownload(info)
+            else -> toast(R.string.perm_storage_denied)
+        }
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.preferences, rootKey)
 
@@ -52,6 +73,9 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                 true
             }
         }
+
+        // v2.3.0-stable: one-tap stable update check (GitHub releases/latest never returns betas).
+        findPreference<Preference>("check_update")?.setOnPreferenceClickListener { checkForUpdate(); true }
 
         findPreference<Preference>("clear_session_cookies")?.setOnPreferenceClickListener { confirm(R.string.clear_cookies) { s -> core.sessions.clearData(s, cookies = true, storage = false, cache = false, history = false) }; true }
         findPreference<Preference>("clear_session_storage")?.setOnPreferenceClickListener { confirm(R.string.clear_storage) { s -> core.sessions.clearData(s, cookies = false, storage = true, cache = false, history = false) }; true }
@@ -77,6 +101,51 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
 
     private fun toast(res: Int) {
         view?.let { Snackbar.make(it, res, Snackbar.LENGTH_SHORT).show() }
+    }
+
+    /** v2.3.0-stable: on-demand check (always hits the network) + one of three result dialogs. */
+    private fun checkForUpdate() {
+        toast(R.string.upd_checking)
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) { UpdateChecker.check(force = true) }
+            val ctx = context ?: return@launch
+            if (!isAdded) return@launch
+            res.fold(
+                onSuccess = { info ->
+                    MaterialAlertDialogBuilder(ctx)
+                        .setMessage(
+                            if (info == null) getString(R.string.upd_latest_msg, BuildConfig.VERSION_NAME)
+                            else getString(R.string.upd_update_msg, info.version, BuildConfig.VERSION_NAME)
+                        )
+                        .apply {
+                            if (info == null) setPositiveButton(R.string.upd_ok, null)
+                            else {
+                                setTitle(R.string.upd_update_title)
+                                setPositiveButton(R.string.upd_update) { _, _ -> startUpdate(info) }
+                                setNegativeButton(R.string.upd_later, null)
+                            }
+                        }
+                        .show()
+                },
+                onFailure = {
+                    MaterialAlertDialogBuilder(ctx).setMessage(R.string.upd_failed)
+                        .setPositiveButton(R.string.upd_ok, null).show()
+                },
+            )
+        }
+    }
+
+    private fun startUpdate(info: StableRelease) {
+        if (core.downloads.needsStoragePermission(requireContext())) {
+            pendingUpdate = info
+            updatePermLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else launchUpdateDownload(info)
+    }
+
+    private fun launchUpdateDownload(info: StableRelease) {
+        core.downloads.enqueue(info.apkUrl, info.apkName, DownloadTypes.APK_MIME)
+        toast(R.string.upd_download_started)
+        startActivity(Intent(requireContext(), DownloadsActivity::class.java))
     }
 
     override fun onResume() {
