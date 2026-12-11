@@ -140,7 +140,8 @@ stable cut (current wave: `2.3.0-beta-2`).
 
 ### 2.3.0-beta-2
 - **Changed — tab cards rebuilt to Chrome's geometry:** 24dp card radius, 8dp cell margin, a 40dp
-  title row (favicon + title + ⋮ menu, with the 48dp close target overlaid top-right) and a
+  title row (favicon + title + ⋮ menu as the card's single top-right control — the separate close
+  cross is gone and **Close tab** now lives inside that menu) and a
   thumbnail inset 4dp with 20dp top / 12dp bottom radii; group cards now show their name row *above*
   the mosaic (16dp radius, 4dp tile insets with 4dp radii).
 - **Changed — responsive grid:** column count follows Chrome's rule — 2 columns under 600dp, 3 from

@@ -7,8 +7,6 @@
     <dimen name="tab_group_body_radius">16dp</dimen>
     <dimen name="tab_group_tile_radius">4dp</dimen>
     <dimen name="tab_title_row">40dp</dimen>
-    <dimen name="tab_close_size">48dp</dimen>
-    <dimen name="tab_close_margin">4dp</dimen>
     <dimen name="tab_more_size">40dp</dimen>
     <dimen name="tab_thumb_inset">4dp</dimen>
     <dimen name="tab_thumb_radius_top">20dp</dimen>

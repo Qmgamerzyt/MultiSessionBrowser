@@ -79,7 +79,7 @@ object GroupEditDialog {
  * Chrome-style tab grid (v2.1.0, reworked v2.3.0-beta-1). Sections: "Pinned" cards, ONE mosaic card per
  * group (2x2 member previews + "+N" + colour dot + name + menu), then "Other tabs". Tapping a group card
  * opens the group detail view (member cards only; back arrow / BACK returns to the grid at its old scroll
- * position). Cards show preview / favicon slot / title / close / active stroke. Long-press drags - the grid
+ * position). Cards show preview / favicon slot / title / ⋮ menu / active stroke. Long-press drags - the grid
  * stays STATIC while the card moves (v2.1.10), and the release decides everything, Chrome-style: over another
  * tab's card = the two group immediately (unless both pinned, either pinned, or already in the same group -
  * then it is a plain reorder); over a group card = join that group; anywhere else = insert at the nearest
@@ -1177,7 +1177,6 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         private val live: View = v.findViewById(R.id.tabLive)
         private val pin: View = v.findViewById(R.id.tabPinned)
         private val more: View = v.findViewById(R.id.tabMore)
-        private val close: View = v.findViewById(R.id.tabClose)
         private val check: CheckBox = v.findViewById(R.id.tabCheck)
         private val strokeColor = MaterialColors.getColor(v, androidx.appcompat.R.attr.colorPrimary)
         private val strokePx = (2 * v.resources.displayMetrics.density).toInt()
@@ -1206,14 +1205,14 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
             val sel = selectionMode && tab.id in selected
             check.isVisible = selectionMode
             check.isChecked = sel
-            close.isVisible = !selectionMode
+            // v2.3.0-beta-2: no separate close button - Close tab lives in the ⋮ menu
+            // (showTabMenu item 6), leaving a single control in the top-right corner.
             more.isVisible = !selectionMode
             card.isChecked = sel
             // v2.3.0-beta-2: listener on the INNER card - the item root is now a FrameLayout
             // (drop ring + card) and clicks land on the card child, not the root.
             card.setOnClickListener { if (selectionMode) toggleSelection(tab) else { browser?.showTab(tab); dismiss() } }
             check.setOnClickListener { toggleSelection(tab) }
-            close.setOnClickListener { browser?.closeTab(tab, undo = true) ?: core.tabs.closeTab(tab.id); rebuild() }
             more.setOnClickListener { showTabMenu(it, tab) }
         }
     }
