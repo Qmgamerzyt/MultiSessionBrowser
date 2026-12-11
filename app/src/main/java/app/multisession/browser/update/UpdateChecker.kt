@@ -63,7 +63,10 @@ object UpdateChecker {
             c.groupValues[2].toIntOrNull() ?: return false,
             c.groupValues[3].toIntOrNull() ?: return false,
         )
-        if (lt != ct) return lt > ct
+        if (lt.first != ct.first) return lt.first > ct.first
+        if (lt.second != ct.second) return lt.second > ct.second
+        if (lt.third != ct.third) return lt.third > ct.third
+        // Equal triple -> the suffix rule (rule 3 of the KDoc).
         val latestSuffix = l.groupValues[4].takeIf { it.isNotEmpty() }
         val currentSuffix = c.groupValues[4].takeIf { it.isNotEmpty() }
         val latestIsRelease = latestSuffix == null || latestSuffix == "stable"
