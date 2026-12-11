@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.multisession.browser.BrowserApp
+import app.multisession.browser.BuildConfig
 import app.multisession.browser.R
 import app.multisession.browser.core.AppLog
 import app.multisession.browser.core.Prefs
@@ -57,6 +58,7 @@ import app.multisession.browser.data.db.BookmarkEntity
 import app.multisession.browser.data.db.SessionEntity
 import app.multisession.browser.downloads.AppDownloadManager
 import app.multisession.browser.downloads.DownloadStatus
+import app.multisession.browser.downloads.DownloadTypes
 import app.multisession.browser.engine.BrowserHost
 import app.multisession.browser.engine.PageScale
 import app.multisession.browser.engine.SessionFactory
@@ -86,6 +88,8 @@ import app.multisession.browser.ui.sessions.SessionEditDialog
 import app.multisession.browser.ui.sessions.SessionsDrawer
 import app.multisession.browser.ui.settings.SettingsActivity
 import app.multisession.browser.ui.tabs.TabsSheet
+import app.multisession.browser.update.StableRelease
+import app.multisession.browser.update.UpdateChecker
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -119,6 +123,9 @@ import java.net.URISyntaxException
  * URL bar only gains focus from an explicit user tap, and returning to the app never rebuilds or
  * re-attaches the displayed content view - so a focused web input (e.g. OTP field) keeps focus.
  */
+// v2.3.0-stable: one update popup per process (app open); resets when the process dies.
+private var updatePopupShown = false
+
 class BrowserActivity : AppCompatActivity(), BrowserHost, ExtensionHost, TabManager.Listener, StartPageController.Callbacks {
 
     private val core get() = BrowserApp.core()
@@ -296,6 +303,12 @@ class BrowserActivity : AppCompatActivity(), BrowserHost, ExtensionHost, TabMana
                     core.sessions.sessions.collect { if (drawerLayout.isDrawerOpen(sessionsDrawerView)) sessionsDrawer.refresh() }
                 }
             }
+        }
+
+        // v2.3.0-stable: non-blocking stable-update check; cached (<=1 fetch/24h), failures silent.
+        BrowserApp.core().scope.launch {
+            val res = withContext(Dispatchers.IO) { UpdateChecker.check(force = false) }
+            res.getOrNull()?.let { showUpdatePopup(it) }
         }
     }
 
@@ -2296,6 +2309,31 @@ class BrowserActivity : AppCompatActivity(), BrowserHost, ExtensionHost, TabMana
         } catch (t: Throwable) {
             AppLog.w(TAG, "fetch failed", t); snack(getString(R.string.download_failed))
         }
+    }
+
+    // ---- update popup (v2.3.0-stable) ------------------------------------------------------------------
+
+    /**
+     * "Update available" dialog, shown once per process (one app open) while a newer stable
+     * release exists; dismissing with Later re-shows it on the next open until the user updates.
+     */
+    private fun showUpdatePopup(info: StableRelease) {
+        if (updatePopupShown || isFinishing || isDestroyed) return
+        updatePopupShown = true
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.upd_update_title)
+            .setMessage(getString(R.string.upd_update_msg, info.version, BuildConfig.VERSION_NAME))
+            .setPositiveButton(R.string.upd_update) { _, _ ->
+                ensureStoragePermission { ok ->
+                    if (ok) {
+                        core.downloads.enqueue(info.apkUrl, info.apkName, DownloadTypes.APK_MIME)
+                        snack(getString(R.string.upd_download_started))
+                        startActivity(Intent(this, DownloadsActivity::class.java))
+                    } else snack(getString(R.string.perm_storage_denied))
+                }
+            }
+            .setNegativeButton(R.string.upd_later, null)
+            .show()
     }
 
     private fun ensureStoragePermission(onResult: (Boolean) -> Unit) {
