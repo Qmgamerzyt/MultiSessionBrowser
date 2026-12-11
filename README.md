@@ -11,6 +11,7 @@ personal and incognito lives side by side without signing out of anything.
 - **Engine:** Mozilla GeckoView 155 (the Firefox engine) — not the system WebView
 - **Android:** 9+ (minSdk 28), arm64-v8a & armeabi-v7a APKs
 - **Source:** open — build it yourself with GitHub Actions, no local toolchain required
+- **Discord:** [discord.gg/RJX8XNt53h](https://discord.gg/RJX8XNt53h) — community server
 
 ---
 
