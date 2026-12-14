@@ -128,3 +128,11 @@ Issues and pull requests are welcome.
 - Keep the project conventions: version-tagged KDoc for user-visible changes, additive-only Room
   migrations, no new `try/catch` that swallows failures silently, CI is the compile gate.
 - Feature work starts from a short design spec; releases are beta-train until a feature wave ships.
+
+---
+
+## Legal
+
+- [Privacy policy](PRIVACY.md) · [Terms of service](TERMS.md) · [License (MIT)](LICENSE)
+- Firefox is a trademark of the Mozilla Foundation. MultiSession Browser uses Mozilla's
+  GeckoView engine (MPL 2.0) and is not affiliated with or endorsed by Mozilla.
