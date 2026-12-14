@@ -136,6 +136,8 @@
     <string name="pref_open_external_apps">Open links in other apps</string>
     <string name="pref_open_external_apps_summary">Allow intent://, mailto:, tel: and app links (only after a tap)</string>
     <string name="pref_privacy">Privacy</string>
+    <string name="pref_privacy_policy">Privacy policy</string>
+    <string name="pref_terms_of_service">Terms of service</string>
     <string name="pref_safe_browsing">Safe Browsing</string>
     <string name="pref_search_engine">Default search engine</string>
     <string name="pref_sessions">Sessions &amp; memory</string>

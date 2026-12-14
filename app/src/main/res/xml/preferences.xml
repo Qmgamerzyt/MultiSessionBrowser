@@ -102,6 +102,8 @@
 
     <PreferenceCategory android:title="@string/pref_privacy">
         <Preference android:key="clear_all_history" android:title="@string/clear_all_history" />
+        <Preference android:key="privacy_policy" android:title="@string/pref_privacy_policy" />
+        <Preference android:key="terms_of_service" android:title="@string/pref_terms_of_service" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/pref_appearance">

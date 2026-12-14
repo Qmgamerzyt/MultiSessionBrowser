@@ -16,7 +16,9 @@ import app.multisession.browser.BuildConfig
 import app.multisession.browser.R
 import app.multisession.browser.core.Prefs
 import app.multisession.browser.downloads.DownloadTypes
+import app.multisession.browser.ui.browser.BrowserActivity
 import app.multisession.browser.ui.downloads.DownloadsActivity
+import app.multisession.browser.ui.library.SimpleListActivity
 import app.multisession.browser.update.StableRelease
 import app.multisession.browser.update.UpdateChecker
 import com.google.android.material.appbar.MaterialToolbar
@@ -86,6 +88,19 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                 .setPositiveButton(R.string.clear) { _, _ -> lifecycleScope.launch { core.persistNow { core.repo.history.clearAll() }; toast(R.string.done) } }
                 .setNegativeButton(android.R.string.cancel, null).show()
             true
+        }
+
+        // v2.3.1-stable: legal pages live in the repo; open them in the browser (singleTask delivers via onNewIntent).
+        val openLegal = { url: String ->
+            startActivity(Intent(requireContext(), BrowserActivity::class.java)
+                .putExtra(SimpleListActivity.EXTRA_OPEN_URL, url)
+                .putExtra(SimpleListActivity.EXTRA_IN_NEW_TAB, true))
+        }
+        findPreference<Preference>("privacy_policy")?.setOnPreferenceClickListener {
+            openLegal("https://github.com/Qmgamerzyt/MultiSessionBrowser/blob/main/PRIVACY.md"); true
+        }
+        findPreference<Preference>("terms_of_service")?.setOnPreferenceClickListener {
+            openLegal("https://github.com/Qmgamerzyt/MultiSessionBrowser/blob/main/TERMS.md"); true
         }
     }
 
