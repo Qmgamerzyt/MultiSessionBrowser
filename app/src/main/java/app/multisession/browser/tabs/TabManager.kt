@@ -501,7 +501,7 @@ class TabManager(private val core: BrowserCore) {
         groups[groupId]?.takeIf { it.sessionId == e.sessionId }?.let { return it.id }
         val cg = closedGroups.firstOrNull { it.id == groupId && it.sessionId == e.sessionId }
         if (cg != null) return createGroup(cg.sessionId, cg.name, cg.color, id = cg.id, collapsed = false).id
-        if (e.groupName != null) return createGroup(e.sessionId, e.groupName, e.groupColor ?: 0xFF5A7BFF.toInt(), id = groupId).id
+        if (e.groupName != null) return createGroup(e.sessionId, e.groupName, e.groupColor ?: 0xFF4666F0.toInt(), id = groupId).id
         return null
     }
 

@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- v2.3.2-beta-1 (Frost light / Dusk dark): brand + surface tokens for the soft theme.
-     Night values carry the _night suffix and are referenced explicitly from
-     values-night/themes.xml (house pattern - there is no values-night/colors.xml). -->
+     v2.3.2-beta-2 review pass: accent darkened to #4666F0 (4.75:1 with white on BOTH
+     directions - #5A7BFF was 3.68 with white and failed small text), secondary family
+     mapped onto the primary trio (checked session chips were M3 lavender), muted text
+     and outlines nudged to script-verified contrast. Night values carry the _night
+     suffix and are referenced explicitly from values-night/themes.xml (house pattern -
+     there is no values-night/colors.xml). -->
 <resources>
-    <color name="brand_primary">#5A7BFF</color>
+    <color name="brand_primary">#4666F0</color>
     <color name="brand_on_primary">#FFFFFF</color>
     <color name="brand_primary_container">#E9EDFF</color>
     <color name="brand_on_primary_container">#2033A8</color>
@@ -25,9 +29,9 @@
     <color name="app_surface_container_high">#E9EDFF</color>
     <color name="app_surface_container_highest">#DCE4F7</color>
     <color name="app_on_surface">#172033</color>
-    <color name="app_on_surface_variant">#667089</color>
-    <color name="app_outline">#E2E8F4</color>
-    <color name="app_outline_variant">#ECF0F8</color>
+    <color name="app_on_surface_variant">#5A647C</color>
+    <color name="app_outline">#C4CEF6</color>
+    <color name="app_outline_variant">#E2E8F4</color>
 
     <!-- Dusk (dark) surfaces -->
     <color name="app_bg_night">#0F1218</color>
@@ -39,7 +43,7 @@
     <color name="app_surface_container_high_night">#272D45</color>
     <color name="app_surface_container_highest_night">#2F3648</color>
     <color name="app_on_surface_night">#E8EBF4</color>
-    <color name="app_on_surface_variant_night">#8D95AA</color>
-    <color name="app_outline_night">#1AFFFFFF</color>
+    <color name="app_on_surface_variant_night">#98A1B5</color>
+    <color name="app_outline_night">#6C77A8</color>
     <color name="app_outline_variant_night">#10FFFFFF</color>
 </resources>

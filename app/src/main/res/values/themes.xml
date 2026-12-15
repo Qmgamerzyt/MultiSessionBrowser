@@ -21,6 +21,12 @@
         <item name="colorSurfaceContainerHighest">@color/app_surface_container_highest</item>
         <item name="colorOutline">@color/app_outline</item>
         <item name="colorOutlineVariant">@color/app_outline_variant</item>
+        <!-- v2.3.2-beta-2: secondary family follows the primary trio - M3's default
+             secondaryContainer is baseline lavender (#E8DEF8) and showed on the checked
+             session chip (Chip isCheckable/isChecked in StartPageController). -->
+        <item name="colorSecondary">@color/brand_primary</item>
+        <item name="colorSecondaryContainer">@color/brand_primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/brand_on_primary_container</item>
         <!-- Android 15 (API 35) enforces edge-to-edge for targetSdk 35 and ignores the
              statusBarColor/navigationBarColor items above, laying the window out BEHIND the
              status bar/cutout - the app never applies WindowInsets, so the header rendered
@@ -31,5 +37,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <!-- v2.3.2-beta-2: dialog confirm button = filled accent pill (mock). -->
+        <item name="buttonBarPositiveButtonStyle">@style/DialogPositiveButton</item>
     </style>
 </resources>

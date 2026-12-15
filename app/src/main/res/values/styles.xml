@@ -16,7 +16,9 @@
         <item name="android:textColor">?attr/colorPrimary</item>
     </style>
     <!-- v2.3.2-beta-1: soft 14dp corners for the dialog text fields (M3 default is 4dp).
-         All four per-corner sizes are set so the overlay wins over any base cornerSize. -->
+         Applied via app:shapeAppearanceOverlay on each field so it layers over whatever
+         base shape the component carries; all four per-corner sizes are pinned so both
+         the plain cornerSize and the per-corner resolution paths land on 14dp. -->
     <style name="ShapeAppearanceOverlay.App.SoftField" parent="">
         <item name="cornerSize">14dp</item>
         <item name="cornerSizeTopLeft">14dp</item>
@@ -31,5 +33,12 @@
         <item name="android:scaleType">centerInside</item>
         <item name="android:padding">7dp</item>
         <item name="tint">?attr/colorOnSurface</item>
+    </style>
+    <!-- v2.3.2-beta-2: dialog confirm = filled accent pill (mock Dusk dialog). Wired via
+         buttonBarPositiveButtonStyle in both themes; the negative button keeps the default
+         text style. Margins mirror AppCompat's button-bar spacing. -->
+    <style name="DialogPositiveButton" parent="Widget.Material3.Button">
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_marginEnd">4dp</item>
     </style>
 </resources>

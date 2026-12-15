@@ -560,7 +560,7 @@ class TabsSheet : BottomSheetDialogFragment(), TabManager.Listener {
         val target = core.tabs.get(targetId) ?: return
         if (dragged.id == target.id) return
         val gid = target.groupId ?: dragged.groupId
-            ?: core.tabs.createGroup(sid, getString(R.string.group_default_name), 0xFF5A7BFF.toInt()).id
+            ?: core.tabs.createGroup(sid, getString(R.string.group_default_name), 0xFF4666F0.toInt()).id
         core.tabs.setTabsGroup(listOf(draggedId, targetId), gid)
         rebuild()
         browser?.snack(getString(R.string.group_created))

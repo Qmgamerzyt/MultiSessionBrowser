@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="@string/username"
-        app:shapeAppearance="@style/ShapeAppearanceOverlay.App.SoftField">
+        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.App.SoftField">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/authUser"
@@ -26,7 +26,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:hint="@string/password"
-        app:shapeAppearance="@style/ShapeAppearanceOverlay.App.SoftField">
+        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.App.SoftField">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/authPassword"

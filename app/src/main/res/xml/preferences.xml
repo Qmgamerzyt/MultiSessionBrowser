@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v2.3.2-beta-2: every row renders through the card layouts (icon box +
+     title/summary + chevron, or switch card) - element-level android:layout
+     wins over the preferenceStyle chain, which is why it is set per row. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory android:title="@string/pref_general">
         <ListPreference
             android:key="search_engine"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_search"
             android:title="@string/pref_search_engine"
             android:entries="@array/search_engine_names"
             android:entryValues="@array/search_engine_values"
@@ -12,14 +17,20 @@
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             android:key="custom_search_url"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_code"
             android:title="@string/pref_custom_search"
             android:summary="@string/pref_custom_search_summary" />
         <EditTextPreference
             android:key="homepage"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_home"
             android:title="@string/pref_homepage"
             android:summary="@string/pref_homepage_summary" />
         <SwitchPreferenceCompat
             android:key="open_external_apps"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_open_in_new"
             android:title="@string/pref_open_external_apps"
             android:summary="@string/pref_open_external_apps_summary"
             android:defaultValue="true" />
@@ -28,14 +39,20 @@
     <PreferenceCategory android:title="@string/pref_webview">
         <SwitchPreferenceCompat
             android:key="javascript_enabled"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_code"
             android:title="@string/pref_javascript"
             android:defaultValue="true" />
         <SwitchPreferenceCompat
             android:key="zoom_enabled"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_image"
             android:title="@string/pref_zoom"
             android:defaultValue="true" />
         <ListPreference
             android:key="page_scale"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_tune"
             android:title="@string/pref_page_scale"
             android:summary="@string/pref_page_scale_summary"
             android:entries="@array/page_scale_entries"
@@ -44,19 +61,27 @@
             app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
             android:key="media_autoplay"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_audio"
             android:title="@string/pref_autoplay"
             android:defaultValue="false" />
         <SwitchPreferenceCompat
             android:key="third_party_cookies"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_language"
             android:title="@string/pref_third_party_cookies"
             android:summary="@string/pref_third_party_cookies_summary"
             android:defaultValue="true" />
         <SwitchPreferenceCompat
             android:key="safe_browsing"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_lock"
             android:title="@string/pref_safe_browsing"
             android:defaultValue="true" />
         <ListPreference
             android:key="user_agent_mode"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_desktop"
             android:title="@string/pref_user_agent"
             android:entries="@array/ua_names"
             android:entryValues="@array/ua_values"
@@ -64,6 +89,8 @@
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             android:key="custom_user_agent"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_label"
             android:title="@string/pref_custom_ua"
             android:summary="@string/pref_custom_ua_summary" />
     </PreferenceCategory>
@@ -71,6 +98,8 @@
     <PreferenceCategory android:title="@string/pref_sessions">
         <ListPreference
             android:key="live_tab_limit"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_checklist"
             android:title="@string/pref_live_tabs"
             android:summary="@string/pref_live_tabs_summary"
             android:entries="@array/live_tab_names"
@@ -78,37 +107,45 @@
             android:defaultValue="6" />
 <ListPreference
             android:key="idle_hibernate_minutes"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_pause"
             android:title="@string/pref_idle_hibernate"
             android:summary="@string/pref_idle_hibernate_summary"
             android:entries="@array/idle_hibernate_entries"
             android:entryValues="@array/idle_hibernate_values"
             android:defaultValue="30" />
-        <Preference android:key="clear_session_cookies" android:title="@string/clear_cookies" android:summary="@string/pref_current_session_only" />
-        <Preference android:key="clear_session_storage" android:title="@string/clear_storage" android:summary="@string/pref_current_session_only" />
-        <Preference android:key="clear_session_cache" android:title="@string/clear_cache" android:summary="@string/pref_current_session_only" />
-        <Preference android:key="clear_session_history" android:title="@string/clear_history" android:summary="@string/pref_current_session_only" />
+        <Preference android:key="clear_session_cookies" android:layout="@layout/preference_card" android:icon="@drawable/ic_delete" android:title="@string/clear_cookies" android:summary="@string/pref_current_session_only" />
+        <Preference android:key="clear_session_storage" android:layout="@layout/preference_card" android:icon="@drawable/ic_archive" android:title="@string/clear_storage" android:summary="@string/pref_current_session_only" />
+        <Preference android:key="clear_session_cache" android:layout="@layout/preference_card" android:icon="@drawable/ic_delete" android:title="@string/clear_cache" android:summary="@string/pref_current_session_only" />
+        <Preference android:key="clear_session_history" android:layout="@layout/preference_card" android:icon="@drawable/ic_history" android:title="@string/clear_history" android:summary="@string/pref_current_session_only" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/pref_downloads">
         <SwitchPreferenceCompat
             android:key="ask_before_download"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_download"
             android:title="@string/pref_ask_download"
             android:defaultValue="true" />
         <Preference
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_folder"
             android:title="@string/pref_download_location"
             android:summary="@string/pref_download_location_summary"
             android:selectable="false" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/pref_privacy">
-        <Preference android:key="clear_all_history" android:title="@string/clear_all_history" />
-        <Preference android:key="privacy_policy" android:title="@string/pref_privacy_policy" />
-        <Preference android:key="terms_of_service" android:title="@string/pref_terms_of_service" />
+        <Preference android:key="clear_all_history" android:layout="@layout/preference_card" android:icon="@drawable/ic_history" android:title="@string/clear_all_history" />
+        <Preference android:key="privacy_policy" android:layout="@layout/preference_card" android:icon="@drawable/ic_lock" android:title="@string/pref_privacy_policy" />
+        <Preference android:key="terms_of_service" android:layout="@layout/preference_card" android:icon="@drawable/ic_document" android:title="@string/pref_terms_of_service" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/pref_appearance">
         <ListPreference
             android:key="theme"
+            android:layout="@layout/preference_card"
+            android:icon="@drawable/ic_image"
             android:title="@string/pref_theme"
             android:entries="@array/theme_names"
             android:entryValues="@array/theme_values"
@@ -121,6 +158,8 @@
     <PreferenceCategory android:title="WebRTC">
         <SwitchPreferenceCompat
             android:key="webrtc_compat"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_audio"
             android:defaultValue="true"
             android:title="@string/webrtc_note"
             android:summary="Exposes audio output devices to sites and enables full-duplex audio in every UA mode. Takes effect after the app is restarted." />
@@ -128,10 +167,12 @@
     <PreferenceCategory android:title="Diagnostics">
         <SwitchPreferenceCompat
             android:key="console_log"
+            android:layout="@layout/preference_card_switch"
+            android:icon="@drawable/ic_code"
             android:defaultValue="false"
             android:title="Web console to logcat"
             android:summary="Routes page console messages (JS errors, CSP violations, unhandled exceptions) to logcat while browsing. Always on in debug builds; small cost on message-heavy pages." />
     </PreferenceCategory>
-    <Preference android:key="check_update" android:title="@string/pref_check_update" android:summary="@string/pref_check_update_summary" />
-    <Preference android:key="about" android:title="@string/pref_about" />
+    <Preference android:key="check_update" android:layout="@layout/preference_card" android:icon="@drawable/ic_apk" android:title="@string/pref_check_update" android:summary="@string/pref_check_update_summary" />
+    <Preference android:key="about" android:layout="@layout/preference_card" android:icon="@drawable/ic_info" android:title="@string/pref_about" />
 </PreferenceScreen>

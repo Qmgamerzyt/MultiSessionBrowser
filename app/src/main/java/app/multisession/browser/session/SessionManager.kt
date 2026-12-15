@@ -207,7 +207,7 @@ class SessionManager(private val core: BrowserCore) {
     companion object {
         private const val TAG = "Sessions"
         val PALETTE = intArrayOf(
-            0xFF5A7BFF.toInt(), 0xFF00C853.toInt(), 0xFFAA00FF.toInt(), 0xFFFF6D00.toInt(),
+            0xFF4666F0.toInt(), 0xFF00C853.toInt(), 0xFFAA00FF.toInt(), 0xFFFF6D00.toInt(),
             0xFFD50000.toInt(), 0xFF00B8D4.toInt(), 0xFFFFAB00.toInt(), 0xFF6D4C41.toInt(),
         )
     }
