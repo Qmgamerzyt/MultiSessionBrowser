@@ -164,6 +164,7 @@
     <string name="session_data_cleared">Session data cleared</string>
     <string name="session_duplicated">Session duplicated with a fresh, empty login state</string>
     <string name="session_name">Session name</string>
+    <string name="session_name_taken">A session with this name already exists</string>
     <string name="sessions">Sessions</string>
     <string name="settings">Settings</string>
     <string name="share">Share</string>
@@ -179,6 +180,18 @@
     <string name="ssl_title">Your connection is not private</string>
     <string name="ssl_untrusted">the certificate authority is not trusted</string>
     <string name="start_page">Start page</string>
+    <!-- v2.3.2-beta-4: storage manager -->
+    <string name="storage_title">Storage &amp; data</string>
+    <string name="storage_summary">See what each session uses and clean it</string>
+    <string name="storage_calculating">Calculating…</string>
+    <string name="storage_total">Total: %1$s</string>
+    <string name="storage_shared">Shared</string>
+    <string name="storage_cache_app">Cache &amp; app files</string>
+    <string name="storage_clear_cache_confirm">Delete the shared page cache? Pages and images reload on the next visit. Tabs, logins and history stay.</string>
+    <string name="storage_clear_site_data">Clear site data</string>
+    <string name="storage_clear_site_data_confirm">Delete cookies, logins and site storage for this session? Its tabs and history stay.</string>
+    <string name="storage_delete_thumbs">Delete thumbnails</string>
+    <string name="storage_delete_thumbs_confirm">Delete this session\'s tab preview images? They regenerate as you browse.</string>
     <string name="start_session_hint">You are browsing in the “%1$s” session. Tabs here share this session’s logins; other sessions are separate.</string>
     <string name="stop">Stop</string>
     <string name="tab_opened_background">Tab opened in background</string>

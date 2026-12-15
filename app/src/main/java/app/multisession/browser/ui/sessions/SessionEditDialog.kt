@@ -10,6 +10,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
+import app.multisession.browser.BrowserApp
 import app.multisession.browser.R
 import app.multisession.browser.data.db.SessionEntity
 import app.multisession.browser.session.SessionManager
@@ -54,14 +55,45 @@ object SessionEditDialog {
         }
         render()
 
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(if (existing == null) R.string.new_session else R.string.edit_session)
             .setView(view)
-            .setPositiveButton(if (existing == null) R.string.create else R.string.save) { _, _ ->
-                onDone(nameInput.text.toString(), selected, privateCheck.isChecked)
-            }
+            .setPositiveButton(if (existing == null) R.string.create else R.string.save, null)
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        // v2.3.2-beta-4: session names are unique (case-insensitive); a clash keeps the dialog
+        // open with an inline error instead of silently creating a second same-named session.
+        // The effective name mirrors SessionManager.create/update rules (trim, empty -> default
+        // for new / keep old for rename).
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val raw = nameInput.text.toString()
+                val effective = raw.trim().ifEmpty {
+                    context.getString(
+                        when {
+                            existing != null -> existing.name
+                            privateCheck.isChecked -> R.string.incognito_session_name
+                            else -> R.string.default_session_name
+                        }
+                    )
+                }
+                val clash = BrowserApp.core().sessions.sessions.value.any {
+                    it.id != existing?.id && it.name.trim().equals(effective, ignoreCase = true)
+                }
+                if (clash) {
+                    nameInput.error = context.getString(R.string.session_name_taken)
+                } else {
+                    onDone(raw, selected, privateCheck.isChecked)
+                    dialog.dismiss()
+                }
+            }
+        }
+        nameInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { nameInput.error = null }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        dialog.show()
         nameInput.requestFocus()
     }
 

@@ -19,6 +19,7 @@ import app.multisession.browser.downloads.DownloadTypes
 import app.multisession.browser.ui.browser.BrowserActivity
 import app.multisession.browser.ui.downloads.DownloadsActivity
 import app.multisession.browser.ui.library.SimpleListActivity
+import app.multisession.browser.ui.storage.StorageActivity
 import app.multisession.browser.update.StableRelease
 import app.multisession.browser.update.UpdateChecker
 import com.google.android.material.appbar.MaterialToolbar
@@ -78,6 +79,11 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
 
         // v2.3.0-stable: one-tap stable update check (GitHub releases/latest never returns betas).
         findPreference<Preference>("check_update")?.setOnPreferenceClickListener { checkForUpdate(); true }
+
+        // v2.3.2-beta-4: file-manager style storage screen (per-session folders with sizes).
+        findPreference<Preference>("storage")?.setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), StorageActivity::class.java)); true
+        }
 
         findPreference<Preference>("clear_session_cookies")?.setOnPreferenceClickListener { confirm(R.string.clear_cookies) { s -> core.sessions.clearData(s, cookies = true, storage = false, cache = false, history = false) }; true }
         findPreference<Preference>("clear_session_storage")?.setOnPreferenceClickListener { confirm(R.string.clear_storage) { s -> core.sessions.clearData(s, cookies = false, storage = true, cache = false, history = false) }; true }
