@@ -34,11 +34,18 @@
         <item name="android:padding">7dp</item>
         <item name="tint">?attr/colorOnSurface</item>
     </style>
-    <!-- v2.3.2-beta-2: dialog confirm = filled accent pill (mock Dusk dialog). Wired via
-         buttonBarPositiveButtonStyle in both themes; the negative button keeps the default
-         text style. Margins mirror AppCompat's button-bar spacing. -->
+    <!-- v2.3.2-beta-2: dialog confirm = filled accent pill (mock). Wired via
+         materialAlertDialogTheme overlay (see ThemeOverlay.App.MaterialAlertDialog) because
+         MaterialAlertDialogBuilder's own overlay forces buttonBarPositiveButtonStyle back to
+         a text button; the negative button keeps the default text style. -->
     <style name="DialogPositiveButton" parent="Widget.Material3.Button">
         <item name="android:layout_marginStart">8dp</item>
         <item name="android:layout_marginEnd">4dp</item>
+    </style>
+    <!-- v2.3.2-beta-3: parent sets buttonBarPositiveButtonStyle -> TextButton.Dialog
+         (material 1.14.0 values.xml:7936), which shadowed the app-theme item; re-point it
+         here so the filled pill survives the overlay wrap. -->
+    <style name="ThemeOverlay.App.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="buttonBarPositiveButtonStyle">@style/DialogPositiveButton</item>
     </style>
 </resources>

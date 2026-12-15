@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2.3.2-beta-3: icon box for ROW cards (drawer). bg_icon_box equals the row
+     card color (#E9EDFF / #272D45), so rows need their own box: light = white
+     lift on the tinted row, night = darker inset (mock shows the box standing
+     out from the row). Preference cards keep bg_icon_box (white card behind). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/app_surface" />
+    <corners android:radius="10dp" />
+</shape>

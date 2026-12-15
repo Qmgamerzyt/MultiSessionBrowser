@@ -37,7 +37,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
-        <!-- v2.3.2-beta-2: dialog confirm button = filled accent pill (mock). -->
-        <item name="buttonBarPositiveButtonStyle">@style/DialogPositiveButton</item>
+        <!-- v2.3.2-beta-3: dialog confirm button = filled accent pill (mock). -->
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog</item>
     </style>
 </resources>
