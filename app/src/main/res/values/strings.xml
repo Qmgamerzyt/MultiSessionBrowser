@@ -186,7 +186,8 @@
     <string name="storage_calculating">Calculating…</string>
     <string name="storage_total">Total: %1$s</string>
     <string name="storage_shared">Shared</string>
-    <string name="storage_cache_app">Cache &amp; app files</string>
+    <string name="storage_page_cache">Page cache</string>
+    <string name="storage_app_files">App files</string>
     <string name="storage_clear_cache_confirm">Delete the shared page cache? Pages and images reload on the next visit. Tabs, logins and history stay.</string>
     <string name="storage_clear_site_data">Clear site data</string>
     <string name="storage_clear_site_data_confirm">Delete cookies, logins and site storage for this session? Its tabs and history stay.</string>

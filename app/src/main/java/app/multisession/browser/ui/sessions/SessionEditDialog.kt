@@ -22,6 +22,7 @@ object SessionEditDialog {
     fun show(context: Context, existing: SessionEntity?, onDone: (name: String, color: Int, isPrivate: Boolean) -> Unit) {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_session_edit, null)
         val nameInput = view.findViewById<EditText>(R.id.sessionNameInput)
+        val nameLayout = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.sessionNameLayout)
         val colorRow = view.findViewById<LinearLayout>(R.id.colorRow)
         val privateCheck = view.findViewById<CheckBox>(R.id.privateCheck)
         val privateHint = view.findViewById<TextView>(R.id.privateHint)
@@ -76,12 +77,18 @@ object SessionEditDialog {
                         )
                     }
                 }
-                val clash = BrowserApp.core().sessions.sessions.value.any {
+                // Skip the check when the name is unchanged: pre-existing duplicates (from
+                // programmatic paths) must not block a colour-only edit.
+                val unchanged = existing != null && effective.equals(existing.name, ignoreCase = true)
+                val clash = !unchanged && BrowserApp.core().sessions.sessions.value.any {
                     it.id != existing?.id && it.name.trim().equals(effective, ignoreCase = true)
                 }
                 if (clash) {
-                    nameInput.error = context.getString(R.string.session_name_taken)
+                    // Error on the layout, not the EditText: TextInputEditText does not forward
+                    // setError to its TextInputLayout, so the Material inline line would stay empty.
+                    nameLayout.error = context.getString(R.string.session_name_taken)
                 } else {
+                    nameLayout.error = null
                     onDone(raw, selected, privateCheck.isChecked)
                     dialog.dismiss()
                 }
@@ -89,7 +96,7 @@ object SessionEditDialog {
         }
         nameInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { nameInput.error = null }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { nameLayout.error = null }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
         dialog.show()

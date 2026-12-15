@@ -52,6 +52,7 @@
     </LinearLayout>
 
     <ImageView
+        android:id="@+id/entryChevron"
         android:layout_width="18dp"
         android:layout_height="18dp"
         android:layout_marginStart="6dp"
