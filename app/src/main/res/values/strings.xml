@@ -193,6 +193,16 @@
     <string name="storage_clear_site_data_confirm">Delete cookies, logins and site storage for this session? Its tabs and history stay.</string>
     <string name="storage_delete_thumbs">Delete thumbnails</string>
     <string name="storage_delete_thumbs_confirm">Delete this session\'s tab preview images? They regenerate as you browse.</string>
+    <!-- v2.3.2-beta-5: session folder drill-down -->
+    <string name="storage_site_data">Site data</string>
+    <string name="storage_thumbnails">Thumbnails</string>
+    <string name="storage_rename_session">Rename session</string>
+    <string name="storage_clear_all_site_data">Clear all site data</string>
+    <string name="storage_delete_all_thumbs">Delete all thumbnails</string>
+    <string name="storage_session_breakdown">Site data %1$s · Thumbnails %2$s</string>
+    <string name="storage_delete_origin_confirm">Delete %1$s (%2$s) from this session only? Tabs, history and other sessions stay. Sign-in cookies for this site may remain until you clear all site data.</string>
+    <string name="storage_delete_thumb_confirm">Delete this tab\'s preview image? It regenerates as you browse.</string>
+    <string name="storage_none">Nothing here yet</string>
     <string name="start_session_hint">You are browsing in the “%1$s” session. Tabs here share this session’s logins; other sessions are separate.</string>
     <string name="stop">Stop</string>
     <string name="tab_opened_background">Tab opened in background</string>

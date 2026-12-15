@@ -77,6 +77,11 @@
             android:label="@string/storage_title"
             android:parentActivityName=".ui.settings.SettingsActivity" />
         <activity
+            android:name=".ui.storage.StorageSessionActivity"
+            android:exported="false"
+            android:label="@string/storage_title"
+            android:parentActivityName=".ui.storage.StorageActivity" />
+        <activity
             android:name=".ui.library.HistoryActivity"
             android:exported="false"
             android:label="@string/history"

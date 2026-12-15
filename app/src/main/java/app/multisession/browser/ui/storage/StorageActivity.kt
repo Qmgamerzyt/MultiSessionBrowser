@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -12,8 +11,6 @@ import app.multisession.browser.BrowserApp
 import app.multisession.browser.R
 import app.multisession.browser.data.db.SessionEntity
 import app.multisession.browser.data.db.contextId
-import app.multisession.browser.tabs.ThumbnailStore
-import app.multisession.browser.ui.sessions.SessionEditDialog
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -23,7 +20,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.math.BigInteger
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
@@ -97,22 +93,20 @@ class StorageActivity : AppCompatActivity() {
     )
 
     private suspend fun measure(sessions: List<SessionEntity>, tabSession: Map<String, String>): Measured {
-        val ctx = coroutineContext
-        val markers = sessions.map { gvctx(it.contextId) to it.id }
+        val markers = sessions.map { StorageScan.gvctx(it.contextId) to it.id }
         val site = mutableMapOf<String, Long>()
         val thumbs = mutableMapOf<String, Long>()
         var cache = 0L
         var app = 0L
         val thumbsPrefix = File(filesDir, "thumbs").absolutePath + File.separator
 
-        fun visit(f: File) {
-            ctx.ensureActive()   // rotated/destroyed activity stops the walk at the next dir
-            if (f.isDirectory) { f.listFiles()?.forEach { visit(it) }; return }
-            val path = f.absolutePath
-            val len = f.length()
+        StorageScan.scan(dataDir).forEach { e ->
+            coroutineContext.ensureActive()
+            val path = e.path
+            val len = e.size
             when {
                 path.startsWith(thumbsPrefix) -> {
-                    val sid = tabSession[f.name.substringBefore('.')]
+                    val sid = tabSession[path.substringAfterLast('/').substringBefore('.')]
                     if (sid != null) thumbs[sid] = (thumbs[sid] ?: 0L) + len else app += len
                 }
                 else -> {
@@ -125,7 +119,6 @@ class StorageActivity : AppCompatActivity() {
                 }
             }
         }
-        visit(dataDir)
         return Measured(site, thumbs, cache, app)
     }
 
@@ -134,7 +127,7 @@ class StorageActivity : AppCompatActivity() {
         header(getString(R.string.sessions))
         sessions.forEach { s ->
             val (site, thumbs) = sizes[s.id] ?: (0L to 0L)
-            entry(R.drawable.ic_folder, s.name, fmt(site + thumbs)) { sessionActions(s) }
+            entry(R.drawable.ic_folder, s.name, fmt(site + thumbs)) { openSession(s) }
         }
         header(getString(R.string.storage_shared))
         entry(R.drawable.ic_archive, getString(R.string.storage_page_cache), fmt(cacheBytes)) { confirmClearCache() }
@@ -143,6 +136,14 @@ class StorageActivity : AppCompatActivity() {
 
         val grand = sizes.values.sumOf { it.first + it.second } + cacheBytes + appBytes
         total.text = getString(R.string.storage_total, fmt(grand))
+    }
+
+    /** v2.3.2-beta-5: tapping a session opens its folder (drill-down) instead of an action dialog. */
+    private fun openSession(s: SessionEntity) {
+        startActivity(
+            android.content.Intent(this, StorageSessionActivity::class.java)
+                .putExtra(StorageSessionActivity.EXTRA_SESSION_ID, s.id)
+        )
     }
 
     private fun header(text: String) {
@@ -164,55 +165,6 @@ class StorageActivity : AppCompatActivity() {
         if (onClick != null) row.setOnClickListener { onClick() } else row.isClickable = false
         list.addView(row)
         return row
-    }
-
-    private fun sessionActions(s: SessionEntity) {
-        val items = arrayOf(
-            getString(R.string.editor_rename),
-            getString(R.string.storage_clear_site_data),
-            getString(R.string.storage_delete_thumbs)
-        )
-        MaterialAlertDialogBuilder(this)
-            .setTitle(s.name)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> SessionEditDialog.show(this, s) { name, color, _ ->
-                        lifecycleScope.launch { core.sessions.update(s.id, name, color); load() }
-                    }
-                    1 -> confirmClearSiteData(s)
-                    2 -> confirmDeleteThumbs(s)
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun confirmClearSiteData(s: SessionEntity) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.storage_clear_site_data)
-            .setMessage(R.string.storage_clear_site_data_confirm)
-            .setPositiveButton(R.string.clear) { _, _ ->
-                lifecycleScope.launch {
-                    core.sessions.clearData(s.id, cookies = true, storage = true, cache = false, history = false)
-                    Toast.makeText(this@StorageActivity, R.string.session_data_cleared, Toast.LENGTH_SHORT).show()
-                    rescanSoon()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun confirmDeleteThumbs(s: SessionEntity) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.storage_delete_thumbs)
-            .setMessage(R.string.storage_delete_thumbs_confirm)
-            .setPositiveButton(R.string.delete) { _, _ ->
-                // ThumbnailStore.delete queues onto its own executor - safe to call here.
-                core.tabs.allTabsFor(s.id).forEach { ThumbnailStore.delete(it.id) }
-                rescanSoon()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     private fun confirmClearCache() {
@@ -244,10 +196,5 @@ class StorageActivity : AppCompatActivity() {
         bytes >= 1L shl 20 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
         bytes >= 1L shl 10 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
         else -> "$bytes B"
-    }
-
-    private companion object {
-        /** Same derivation as GeckoView's StorageController.createSafeSessionContextId ("gvctx%x"). */
-        fun gvctx(contextId: String): String = "gvctx" + BigInteger(contextId.toByteArray()).toString(16)
     }
 }
