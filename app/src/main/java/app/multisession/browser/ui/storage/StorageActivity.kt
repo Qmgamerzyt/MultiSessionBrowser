@@ -20,7 +20,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -41,6 +40,7 @@ class StorageActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private lateinit var total: TextView
     private var loadJob: Job? = null
+    private var rescan: Runnable? = null
 
     /** sessionId -> (site-data bytes, thumbnail bytes) from the last measure pass. */
     private var sizes: Map<String, Pair<Long, Long>> = emptyMap()
@@ -69,8 +69,9 @@ class StorageActivity : AppCompatActivity() {
 
     private fun load() {
         loadJob?.cancel()
+        rescan?.let { list.removeCallbacks(it); rescan = null }
         total.text = getString(R.string.storage_calculating)
-        list.removeAllViews()
+        // Old rows stay visible until the new numbers land - no blank "Calculating" flash.
         val sessions = core.sessions.sessions.value
         // Tab->session map is built here (main thread) so the IO walk only reads this snapshot.
         val tabSession = mutableMapOf<String, String>()
@@ -127,12 +128,18 @@ class StorageActivity : AppCompatActivity() {
         header(getString(R.string.sessions))
         sessions.forEach { s ->
             val (site, thumbs) = sizes[s.id] ?: (0L to 0L)
-            entry(R.drawable.ic_folder, s.name, fmt(site + thumbs)) { openSession(s) }
+            entry(R.drawable.ic_folder, s.name, fmt(site + thumbs), nav = true) { openSession(s) }
         }
         header(getString(R.string.storage_shared))
         entry(R.drawable.ic_archive, getString(R.string.storage_page_cache), fmt(cacheBytes)) { confirmClearCache() }
-        // App files = database, prefs and everything else: informational, never deletable here.
-        entry(R.drawable.ic_file, getString(R.string.storage_app_files), fmt(appBytes), onClick = null)
+        // App files = database, prefs and everything else: tap explains, never deletable here.
+        entry(R.drawable.ic_file, getString(R.string.storage_app_files), fmt(appBytes)) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.storage_app_files)
+                .setMessage(R.string.storage_app_files_info)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
 
         val grand = sizes.values.sumOf { it.first + it.second } + cacheBytes + appBytes
         total.text = getString(R.string.storage_total, fmt(grand))
@@ -156,13 +163,14 @@ class StorageActivity : AppCompatActivity() {
         list.addView(tv)
     }
 
-    private fun entry(icon: Int, title: String, size: String, onClick: (() -> Unit)?): LinearLayout {
+    /** chevron only on rows that navigate deeper; action rows (dialogs) show none. */
+    private fun entry(icon: Int, title: String, size: String, nav: Boolean = false, onClick: () -> Unit): LinearLayout {
         val row = layoutInflater.inflate(R.layout.item_storage_entry, list, false) as LinearLayout
         row.findViewById<ImageView>(R.id.entryIcon).setImageResource(icon)
         row.findViewById<TextView>(R.id.entryTitle).text = title
         row.findViewById<TextView>(R.id.entrySize).text = size
-        row.findViewById<ImageView>(R.id.entryChevron).isVisible = onClick != null
-        if (onClick != null) row.setOnClickListener { onClick() } else row.isClickable = false
+        row.findViewById<ImageView>(R.id.entryChevron).isVisible = nav
+        row.setOnClickListener { onClick() }
         list.addView(row)
         return row
     }
@@ -188,13 +196,11 @@ class StorageActivity : AppCompatActivity() {
      */
     private fun rescanSoon() {
         total.text = getString(R.string.storage_calculating)
-        list.postDelayed({ if (!isDestroyed) load() }, 1000)
+        rescan?.let { list.removeCallbacks(it) }
+        val r = Runnable { rescan = null; if (!isDestroyed) load() }
+        rescan = r
+        list.postDelayed(r, 1000)
     }
 
-    private fun fmt(bytes: Long): String = when {
-        bytes >= 1L shl 30 -> String.format(Locale.US, "%.1f GB", bytes / 1073741824.0)
-        bytes >= 1L shl 20 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
-        bytes >= 1L shl 10 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
-        else -> "$bytes B"
-    }
+    private fun fmt(bytes: Long): String = StorageScan.fmt(bytes)
 }

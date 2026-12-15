@@ -189,7 +189,6 @@
     <string name="storage_page_cache">Page cache</string>
     <string name="storage_app_files">App files</string>
     <string name="storage_clear_cache_confirm">Delete the shared page cache? Pages and images reload on the next visit. Tabs, logins and history stay.</string>
-    <string name="storage_clear_site_data">Clear site data</string>
     <string name="storage_clear_site_data_confirm">Delete cookies, logins and site storage for this session? Its tabs and history stay.</string>
     <string name="storage_delete_thumbs">Delete thumbnails</string>
     <string name="storage_delete_thumbs_confirm">Delete this session\'s tab preview images? They regenerate as you browse.</string>
@@ -200,9 +199,15 @@
     <string name="storage_clear_all_site_data">Clear all site data</string>
     <string name="storage_delete_all_thumbs">Delete all thumbnails</string>
     <string name="storage_session_breakdown">Site data %1$s · Thumbnails %2$s</string>
-    <string name="storage_delete_origin_confirm">Delete %1$s (%2$s) from this session only? Tabs, history and other sessions stay. Sign-in cookies for this site may remain until you clear all site data.</string>
+    <string name="storage_delete_origin_confirm">Delete %1$s (%2$s) from this session only? Tabs and history stay, but open tabs in this session will reload and you may need to sign in to this site again. Only this site\'s saved data is deleted.</string>
     <string name="storage_delete_thumb_confirm">Delete this tab\'s preview image? It regenerates as you browse.</string>
     <string name="storage_none">Nothing here yet</string>
+    <!-- v2.3.2-beta-5: 3-role review fixes -->
+    <string name="storage_origin_folders">This site has %1$d separate folders - all will be deleted.</string>
+    <string name="storage_freed">Freed %1$s</string>
+    <string name="storage_delete_failed">Couldn\'t delete - close this site\'s tabs and retry</string>
+    <string name="storage_untitled_tab">Untitled tab</string>
+    <string name="storage_app_files_info">Browser database, settings and saved tabs. Shown as a total only - it is not safe to delete from here.</string>
     <string name="start_session_hint">You are browsing in the “%1$s” session. Tabs here share this session’s logins; other sessions are separate.</string>
     <string name="stop">Stop</string>
     <string name="tab_opened_background">Tab opened in background</string>

@@ -20,19 +20,23 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 
 /**
  * v2.3.2-beta-5: one level inside a session folder (file-manager drill-down).
  * Three states popped by back: FOLDERS (Site data / Thumbnails / Rename) ->
  * ORIGINS (per-origin sizes, delete one origin) or THUMBS (per-tab previews, delete one/all).
  *
- * Deleting an origin dir targets exactly this session's copy (the dir name carries the session's
+ * Deleting an origin targets exactly this session's copy (the dir name carries the session's
  * gvctx marker) after hibernating the session's GeckoSessions; cookies live in Gecko's shared
  * sqlite and are NOT touched per-origin - only the "Clear all site data" escape hatch clears them.
+ *
+ * v2.3.2-beta-5 review fixes: rows group by pretty origin across every quota repo/suffix variant
+ * and delete ALL of those dirs; grouping runs on IO; state survives rotate; load runs in onResume;
+ * delete result is reported; stale rows stay visible while rescanning.
  */
 class StorageSessionActivity : AppCompatActivity() {
 
@@ -41,13 +45,20 @@ class StorageSessionActivity : AppCompatActivity() {
     private lateinit var total: TextView
     private lateinit var session: SessionEntity
     private var loadJob: Job? = null
+    private var rescan: Runnable? = null
     private var state = State.FOLDERS
+    private var loaded = false
 
     private enum class State { FOLDERS, ORIGINS, THUMBS }
 
-    /** sessionId -> (originDirSegment -> (bytes, samplePath)) + thumbs tabId -> bytes from last scan. */
-    private var origins: List<Triple<String, Long, String>> = emptyList()   // segment, bytes, samplePath
-    private var thumbs: List<Pair<String, Long>> = emptyList()               // tabId, bytes
+    /** One origin as shown: merged across quota repos / suffix variants, every real dir kept. */
+    private class OriginGroup(val pretty: String) {
+        var bytes = 0L
+        val dirs = mutableSetOf<String>()
+    }
+
+    private var origins: List<OriginGroup> = emptyList()
+    private var thumbs: List<Pair<String, Long>> = emptyList()
     private var siteBytes = 0L
     private var thumbBytes = 0L
 
@@ -61,12 +72,23 @@ class StorageSessionActivity : AppCompatActivity() {
         total = findViewById(R.id.storageTotal)
         session = core.sessions.get(intent.getStringExtra(EXTRA_SESSION_ID)) ?: run { finish(); return }
         toolbar.title = session.name
+        savedInstanceState?.let { state = State.values()[it.getInt(KEY_STATE, 0)] }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (state != State.FOLDERS) { state = State.FOLDERS; render() } else finish()
             }
         })
+        // First load and every return-from-background happen in onResume.
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_STATE, state.ordinal)
+    }
+
+    override fun onResume() {
+        super.onResume()
         load()
     }
 
@@ -74,86 +96,113 @@ class StorageSessionActivity : AppCompatActivity() {
         onBackPressedDispatcher.onBackPressed(); return true
     }
 
+    /** Scan result built entirely on IO (walk + grouping) so main only renders. */
+    private data class ScanResult(
+        val origins: List<OriginGroup>,
+        val thumbs: List<Pair<String, Long>>,
+        val site: Long,
+        val thumb: Long
+    )
+
     private fun load() {
         loadJob?.cancel()
+        rescan?.let { list.removeCallbacks(it); rescan = null }
         total.text = getString(R.string.storage_calculating)
-        list.removeAllViews()
+        // Old rows stay visible until the new numbers land - no blank "Calculating" flash.
         val s = session
         val tabSession = mutableMapOf<String, String>()
         core.tabs.allTabsFor(s.id).forEach { tabSession[it.id] = s.id }
         val marker = StorageScan.gvctx(s.contextId)
         val thumbsPrefix = File(filesDir, "thumbs").absolutePath + File.separator
         loadJob = lifecycleScope.launch {
-            val entries = withContext(Dispatchers.IO) { StorageScan.scan(dataDir) }
+            val r = withContext(Dispatchers.IO) { classify(marker, thumbsPrefix, tabSession) }
             if (isDestroyed) return@launch
-
-            val groups = mutableMapOf<String, Pair<Long, String>>()   // segment -> (bytes, samplePath)
-            var site = 0L
-            val thumbGroups = mutableMapOf<String, Long>()
-            var thumb = 0L
-            entries.forEach { e ->
-                if (e.path.contains(marker)) {
-                    val seg = StorageScan.originSegment(e.path, marker) ?: return@forEach
-                    val cur = groups[seg]
-                    groups[seg] = ((cur?.first ?: 0L) + e.size) to (cur?.second ?: e.path)
-                    site += e.size
-                } else if (e.path.startsWith(thumbsPrefix)) {
-                    val sid = tabSession[e.path.substringAfterLast('/').substringBefore('.')]
-                    if (sid != null) {
-                        val tabId = e.path.substringAfterLast('/').substringBefore('.')
-                        thumbGroups[tabId] = (thumbGroups[tabId] ?: 0L) + e.size
-                        thumb += e.size
-                    }
-                }
-            }
-            origins = groups.map { (seg, v) -> Triple(seg, v.first, v.second) }.sortedByDescending { it.second }
-            thumbs = thumbGroups.map { it.key to it.value }.sortedByDescending { it.second }
-            siteBytes = site
-            thumbBytes = thumb
+            origins = r.origins
+            thumbs = r.thumbs
+            siteBytes = r.site
+            thumbBytes = r.thumb
+            loaded = true
             render()
         }
     }
 
+    private suspend fun classify(
+        marker: String,
+        thumbsPrefix: String,
+        tabSession: Map<String, String>
+    ): ScanResult {
+        val groups = linkedMapOf<String, OriginGroup>()
+        var site = 0L
+        val thumbGroups = mutableMapOf<String, Long>()
+        var thumb = 0L
+        StorageScan.scan(dataDir).forEach { e ->
+            if (e.path.contains(marker)) {
+                val seg = StorageScan.originSegment(e.path, marker) ?: return@forEach
+                val pretty = StorageScan.prettyOrigin(seg)
+                val g = groups.getOrPut(pretty) { OriginGroup(pretty) }
+                g.bytes += e.size
+                g.dirs += StorageScan.originDirPath(e.path, seg)
+                site += e.size
+            } else if (e.path.startsWith(thumbsPrefix)) {
+                val tabId = e.path.substringAfterLast('/').substringBefore('.')
+                if (tabSession.containsKey(tabId)) {
+                    thumbGroups[tabId] = (thumbGroups[tabId] ?: 0L) + e.size
+                    thumb += e.size
+                }
+            }
+        }
+        return ScanResult(
+            origins = groups.values.sortedByDescending { it.bytes },
+            thumbs = thumbGroups.map { it.key to it.value }.sortedByDescending { it.second },
+            site = site,
+            thumb = thumb
+        )
+    }
+
     private fun render() {
         list.removeAllViews()
+        total.text = getString(R.string.storage_session_breakdown, fmt(siteBytes), fmt(thumbBytes))
         when (state) {
             State.FOLDERS -> {
-                total.text = getString(R.string.storage_session_breakdown, fmt(siteBytes), fmt(thumbBytes))
                 header(session.name)
-                entry(R.drawable.ic_folder, getString(R.string.storage_site_data), fmt(siteBytes)) {
+                entry(R.drawable.ic_folder, getString(R.string.storage_site_data), fmt(siteBytes), nav = true) {
                     state = State.ORIGINS; render()
                 }
-                entry(R.drawable.ic_image, getString(R.string.storage_thumbnails), fmt(thumbBytes)) {
+                entry(R.drawable.ic_image, getString(R.string.storage_thumbnails), fmt(thumbBytes), nav = true) {
                     state = State.THUMBS; render()
                 }
                 entry(R.drawable.ic_label, getString(R.string.storage_rename_session), session.name) { rename() }
             }
             State.ORIGINS -> {
-                total.text = getString(R.string.storage_session_breakdown, fmt(siteBytes), fmt(thumbBytes))
                 header(getString(R.string.storage_site_data))
-                if (origins.isEmpty()) emptyRow()
-                origins.forEach { (seg, bytes, sample) ->
-                    entry(R.drawable.ic_folder, StorageScan.prettyOrigin(seg), fmt(bytes)) {
-                        confirmDeleteOrigin(seg, bytes, sample)
-                    }
-                }
+                // Pinned top: after a long origin list a bottom row would be buried.
                 entry(R.drawable.ic_delete, getString(R.string.storage_clear_all_site_data), fmt(siteBytes)) {
                     confirmClearAll()
                 }
+                if (loaded && origins.isEmpty()) emptyRow()
+                origins.forEach { g ->
+                    entry(R.drawable.ic_folder, g.pretty, fmt(g.bytes)) { confirmDeleteOrigin(g) }
+                }
             }
             State.THUMBS -> {
-                total.text = getString(R.string.storage_session_breakdown, fmt(siteBytes), fmt(thumbBytes))
                 header(getString(R.string.storage_thumbnails))
-                if (thumbs.isEmpty()) emptyRow()
+                if (loaded && thumbs.isEmpty()) emptyRow()
                 thumbs.forEach { (tabId, bytes) ->
-                    val title = core.tabs.get(tabId)?.title?.takeIf { it.isNotBlank() } ?: tabId.take(8)
-                    entry(R.drawable.ic_image, title, fmt(bytes)) { confirmDeleteThumb(tabId) }
+                    entry(R.drawable.ic_image, tabTitle(tabId), fmt(bytes)) { confirmDeleteThumb(tabId) }
                 }
                 entry(R.drawable.ic_delete, getString(R.string.storage_delete_all_thumbs), fmt(thumbBytes)) {
                     confirmDeleteAllThumbs()
                 }
             }
         }
+    }
+
+    /** Title -> url -> "Untitled tab" (a raw tabId hash matches no tab he knows). */
+    private fun tabTitle(tabId: String): String {
+        val tab = core.tabs.get(tabId)
+        return tab?.title?.takeIf { it.isNotBlank() }
+            ?: tab?.url?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.storage_untitled_tab)
     }
 
     private fun rename() {
@@ -167,19 +216,33 @@ class StorageSessionActivity : AppCompatActivity() {
         }
     }
 
-    private fun confirmDeleteOrigin(seg: String, bytes: Long, sample: String) {
-        val pretty = StorageScan.prettyOrigin(seg)
+    private fun confirmDeleteOrigin(g: OriginGroup) {
+        var msg = getString(R.string.storage_delete_origin_confirm, g.pretty, fmt(g.bytes))
+        if (g.dirs.size > 1) msg += " " + getString(R.string.storage_origin_folders, g.dirs.size)
         MaterialAlertDialogBuilder(this)
-            .setTitle(pretty)
-            .setMessage(getString(R.string.storage_delete_origin_confirm, pretty, fmt(bytes)))
+            .setTitle(g.pretty)
+            .setMessage(msg)
             .setPositiveButton(R.string.delete) { _, _ ->
-                val dir = StorageScan.originDirPath(sample, seg)
                 lifecycleScope.launch {
                     // Close this session's GeckoSessions first so Gecko is idle on that origin,
-                    // then remove exactly this session's copy of it (other sessions keep theirs).
+                    // then remove exactly this session's copies of it (other sessions keep theirs).
                     core.tabs.hibernateSession(session.id)
-                    withContext(Dispatchers.IO) { File(dir).deleteRecursively() }
-                    if (!isDestroyed) load()
+                    // hibernate only queues GeckoSession.close() (fire-and-forget); give Gecko's
+                    // storage thread a beat to flush before pulling the dir out from under it.
+                    // shortcut: fixed 500ms settle; if a heavy page leaves SQLITE_IOERR residue,
+                    // chain a real completion signal instead.
+                    delay(500)
+                    val ok = withContext(Dispatchers.IO) {
+                        g.dirs.all { p -> val f = File(p); !f.exists() || f.deleteRecursively() }
+                    }
+                    if (isDestroyed) return@launch
+                    Toast.makeText(
+                        this@StorageSessionActivity,
+                        if (ok) getString(R.string.storage_freed, fmt(g.bytes))
+                        else getString(R.string.storage_delete_failed),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    load()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -215,6 +278,8 @@ class StorageSessionActivity : AppCompatActivity() {
             .setTitle(R.string.storage_clear_all_site_data)
             .setMessage(R.string.storage_clear_site_data_confirm)
             .setPositiveButton(R.string.clear) { _, _ ->
+                // clearData returns Unit (GeckoResult not exposed) - rescanSoon is the truth
+                // signal: if the async clear failed the numbers simply stay put.
                 lifecycleScope.launch {
                     core.sessions.clearData(session.id, cookies = true, storage = true, cache = false, history = false)
                     Toast.makeText(this@StorageSessionActivity, R.string.session_data_cleared, Toast.LENGTH_SHORT).show()
@@ -228,7 +293,10 @@ class StorageSessionActivity : AppCompatActivity() {
     /** v2.3.2-beta-5: clears land asynchronously; rescan after they land (see StorageActivity). */
     private fun rescanSoon() {
         total.text = getString(R.string.storage_calculating)
-        list.postDelayed({ if (!isDestroyed) load() }, 1000)
+        rescan?.let { list.removeCallbacks(it) }
+        val r = Runnable { rescan = null; if (!isDestroyed) load() }
+        rescan = r
+        list.postDelayed(r, 1000)
     }
 
     private fun header(text: String) {
@@ -249,12 +317,13 @@ class StorageSessionActivity : AppCompatActivity() {
         list.addView(tv)
     }
 
-    private fun entry(icon: Int, title: String, size: String, onClick: () -> Unit): LinearLayout {
+    /** chevron only on rows that navigate deeper; action rows (dialogs) show none. */
+    private fun entry(icon: Int, title: String, size: String, nav: Boolean = false, onClick: () -> Unit): LinearLayout {
         val row = layoutInflater.inflate(R.layout.item_storage_entry, list, false) as LinearLayout
         row.findViewById<ImageView>(R.id.entryIcon).setImageResource(icon)
         row.findViewById<TextView>(R.id.entryTitle).text = title
         row.findViewById<TextView>(R.id.entrySize).text = size
-        row.findViewById<ImageView>(R.id.entryChevron).isVisible = true
+        row.findViewById<ImageView>(R.id.entryChevron).isVisible = nav
         row.setOnClickListener { onClick() }
         list.addView(row)
         return row
@@ -262,14 +331,10 @@ class StorageSessionActivity : AppCompatActivity() {
 
     private fun toolbar() = findViewById<MaterialToolbar>(R.id.toolbar)
 
-    private fun fmt(bytes: Long): String = when {
-        bytes >= 1L shl 30 -> String.format(Locale.US, "%.1f GB", bytes / 1073741824.0)
-        bytes >= 1L shl 20 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
-        bytes >= 1L shl 10 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
-        else -> "$bytes B"
-    }
+    private fun fmt(bytes: Long): String = StorageScan.fmt(bytes)
 
     companion object {
         const val EXTRA_SESSION_ID = "session_id"
+        private const val KEY_STATE = "state"
     }
 }
