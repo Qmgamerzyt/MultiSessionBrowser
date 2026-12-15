@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import app.multisession.browser.BrowserApp
 import app.multisession.browser.R
 import app.multisession.browser.data.db.SessionEntity
+import app.multisession.browser.data.db.contextId
 import app.multisession.browser.tabs.ThumbnailStore
 import app.multisession.browser.ui.sessions.SessionEditDialog
 import com.google.android.material.appbar.MaterialToolbar

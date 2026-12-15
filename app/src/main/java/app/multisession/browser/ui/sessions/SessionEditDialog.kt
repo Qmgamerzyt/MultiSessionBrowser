@@ -69,13 +69,12 @@ object SessionEditDialog {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val raw = nameInput.text.toString()
                 val effective = raw.trim().ifEmpty {
-                    context.getString(
-                        when {
-                            existing != null -> existing.name
-                            privateCheck.isChecked -> R.string.incognito_session_name
-                            else -> R.string.default_session_name
-                        }
-                    )
+                    when {
+                        existing != null -> existing.name
+                        else -> context.getString(
+                            if (privateCheck.isChecked) R.string.incognito_session_name else R.string.default_session_name
+                        )
+                    }
                 }
                 val clash = BrowserApp.core().sessions.sessions.value.any {
                     it.id != existing?.id && it.name.trim().equals(effective, ignoreCase = true)
