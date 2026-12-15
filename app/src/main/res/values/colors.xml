@@ -1,14 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v2.3.2-beta-1 (Frost light / Dusk dark): brand + surface tokens for the soft theme.
+     Night values carry the _night suffix and are referenced explicitly from
+     values-night/themes.xml (house pattern - there is no values-night/colors.xml). -->
 <resources>
-    <color name="brand_primary">#2962FF</color>
+    <color name="brand_primary">#5A7BFF</color>
     <color name="brand_on_primary">#FFFFFF</color>
-    <color name="brand_primary_container">#DCE1FF</color>
-    <color name="brand_on_primary_container">#001550</color>
-    <color name="brand_primary_dark">#B4C5FF</color>
-    <color name="brand_on_primary_dark">#00287E</color>
-    <color name="brand_primary_container_dark">#0040B0</color>
-    <color name="brand_on_primary_container_dark">#DCE1FF</color>
+    <color name="brand_primary_container">#E9EDFF</color>
+    <color name="brand_on_primary_container">#2033A8</color>
+    <color name="brand_primary_dark">#8B9BFF</color>
+    <color name="brand_on_primary_dark">#121524</color>
+    <color name="brand_primary_container_dark">#272D45</color>
+    <color name="brand_on_primary_container_dark">#C6CDFF</color>
     <color name="banner_bg">#FFF3CD</color>
     <color name="banner_text">#4A3B00</color>
     <color name="live_badge">#00C853</color>
+
+    <!-- Frost (light) surfaces -->
+    <color name="app_bg">#EDF1F9</color>
+    <color name="app_surface">#FFFFFF</color>
+    <color name="app_surface_variant">#E9EDFF</color>
+    <color name="app_surface_container_lowest">#FFFFFF</color>
+    <color name="app_surface_container_low">#F7F9FD</color>
+    <color name="app_surface_container">#F5F8FD</color>
+    <color name="app_surface_container_high">#E9EDFF</color>
+    <color name="app_surface_container_highest">#DCE4F7</color>
+    <color name="app_on_surface">#172033</color>
+    <color name="app_on_surface_variant">#667089</color>
+    <color name="app_outline">#E2E8F4</color>
+    <color name="app_outline_variant">#ECF0F8</color>
+
+    <!-- Dusk (dark) surfaces -->
+    <color name="app_bg_night">#0F1218</color>
+    <color name="app_surface_night">#181C25</color>
+    <color name="app_surface_variant_night">#272D45</color>
+    <color name="app_surface_container_lowest_night">#10131A</color>
+    <color name="app_surface_container_low_night">#1A1F29</color>
+    <color name="app_surface_container_night">#1E2330</color>
+    <color name="app_surface_container_high_night">#272D45</color>
+    <color name="app_surface_container_highest_night">#2F3648</color>
+    <color name="app_on_surface_night">#E8EBF4</color>
+    <color name="app_on_surface_variant_night">#8D95AA</color>
+    <color name="app_outline_night">#1AFFFFFF</color>
+    <color name="app_outline_variant_night">#10FFFFFF</color>
 </resources>

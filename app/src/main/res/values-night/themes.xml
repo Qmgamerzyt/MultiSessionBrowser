@@ -7,6 +7,19 @@
         <item name="colorOnPrimaryContainer">@color/brand_on_primary_container_dark</item>
         <item name="android:statusBarColor">?attr/colorSurface</item>
         <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <!-- v2.3.2-beta-1 (Dusk): soft dark surface/outline tokens (colors.xml _night values). -->
+        <item name="colorSurface">@color/app_surface_night</item>
+        <item name="colorOnSurface">@color/app_on_surface_night</item>
+        <item name="colorOnSurfaceVariant">@color/app_on_surface_variant_night</item>
+        <item name="android:colorBackground">@color/app_bg_night</item>
+        <item name="colorSurfaceVariant">@color/app_surface_variant_night</item>
+        <item name="colorSurfaceContainerLowest">@color/app_surface_container_lowest_night</item>
+        <item name="colorSurfaceContainerLow">@color/app_surface_container_low_night</item>
+        <item name="colorSurfaceContainer">@color/app_surface_container_night</item>
+        <item name="colorSurfaceContainerHigh">@color/app_surface_container_high_night</item>
+        <item name="colorSurfaceContainerHighest">@color/app_surface_container_highest_night</item>
+        <item name="colorOutline">@color/app_outline_night</item>
+        <item name="colorOutlineVariant">@color/app_outline_variant_night</item>
         <!-- Android 15 (API 35) enforces edge-to-edge for targetSdk 35 and ignores the
              statusBarColor/navigationBarColor items above, laying the window out BEHIND the
              status bar/cutout - the app never applies WindowInsets, so the header rendered

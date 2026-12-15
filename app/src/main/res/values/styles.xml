@@ -15,6 +15,15 @@
         <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
         <item name="android:textColor">?attr/colorPrimary</item>
     </style>
+    <!-- v2.3.2-beta-1: soft 14dp corners for the dialog text fields (M3 default is 4dp).
+         All four per-corner sizes are set so the overlay wins over any base cornerSize. -->
+    <style name="ShapeAppearanceOverlay.App.SoftField" parent="">
+        <item name="cornerSize">14dp</item>
+        <item name="cornerSizeTopLeft">14dp</item>
+        <item name="cornerSizeTopRight">14dp</item>
+        <item name="cornerSizeBottomLeft">14dp</item>
+        <item name="cornerSizeBottomRight">14dp</item>
+    </style>
     <style name="CompactBarButton">
         <item name="android:layout_width">36dp</item>
         <item name="android:layout_height">match_parent</item>
