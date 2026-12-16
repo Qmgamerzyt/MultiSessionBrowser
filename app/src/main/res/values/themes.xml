@@ -36,7 +36,8 @@
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <!-- v2.3.2-beta-6: category headings bind from colorAccent - overlay scopes it to ink. -->
+        <item name="preferenceTheme">@style/ThemeOverlay.App.Preference</item>
         <!-- v2.3.2-beta-3: dialog confirm button = filled accent pill (mock). -->
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog</item>
     </style>

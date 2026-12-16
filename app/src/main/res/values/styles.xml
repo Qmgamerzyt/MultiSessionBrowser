@@ -48,4 +48,13 @@
     <style name="ThemeOverlay.App.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="buttonBarPositiveButtonStyle">@style/DialogPositiveButton</item>
     </style>
+    <!-- v2.3.2-beta-6: androidx PreferenceCategory paints its title at BIND time from
+         colorAccent (PreferenceCategory.onBindViewHolder -> setTextColor), overriding any
+         layout/style textColor - so section headings came out accent-blue (M3 maps
+         colorAccent -> colorSecondary) instead of theme ink. Scope the override to the
+         preference context only; switches/cursors are unaffected (M3 switchStyle and
+         colorControlActivated read colorPrimary, verified in material 1.14 values). -->
+    <style name="ThemeOverlay.App.Preference" parent="PreferenceThemeOverlay">
+        <item name="colorAccent">?attr/colorOnSurfaceVariant</item>
+    </style>
 </resources>
